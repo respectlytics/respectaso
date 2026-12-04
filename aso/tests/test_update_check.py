@@ -258,19 +258,15 @@ class DailyCallTest(_Fresh):
 
 
 class EditionTest(TestCase):
-    def test_pro_when_the_pro_app_is_installed(self):
-        with patch("django.apps.apps.is_installed", return_value=True):
-            self.assertEqual(update_check.edition(), "pro")
+    def test_the_mac_app_sends_mac_whether_free_or_pro(self):
+        for installed in (True, False):
+            with patch("django.apps.apps.is_installed", return_value=installed), \
+                    patch.dict("os.environ", {"RESPECTASO_DOCKER": ""}):
+                self.assertEqual(update_check.edition(), "mac")
 
     def test_docker_in_the_docker_image(self):
-        with patch("django.apps.apps.is_installed", return_value=False), \
-                patch.dict("os.environ", {"RESPECTASO_DOCKER": "1"}):
+        with patch.dict("os.environ", {"RESPECTASO_DOCKER": "1"}):
             self.assertEqual(update_check.edition(), "docker")
-
-    def test_free_otherwise(self):
-        with patch("django.apps.apps.is_installed", return_value=False), \
-                patch.dict("os.environ", {"RESPECTASO_DOCKER": ""}):
-            self.assertEqual(update_check.edition(), "free")
 
     def test_the_docker_image_sets_the_flag(self):
         dockerfile = (Path(__file__).resolve().parents[2] / "Dockerfile").read_text(encoding="utf-8")

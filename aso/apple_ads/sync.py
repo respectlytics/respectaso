@@ -3,7 +3,8 @@
 The Apple Ads Platform API v1 popularity endpoint is a DATASET, not a
 lookup: per storefront and completed Sun-Sat week it returns Apple's top
 search terms (up to 500 per genre, 15 genres). This module downloads that
-dataset per tracked country, keeps `AppleTopTerm` history, refreshes the
+dataset for every storefront Apple covers (tracked countries with their
+history, every other one at its latest week), keeps `AppleTopTerm` history, refreshes the
 `AppleSearchPopularity` current-value cache, and backfills up to 65 weeks
 so trends work from day one. Scoring never waits on the network - it
 reads the local tables only. The one bounded synchronous path is
@@ -58,14 +59,24 @@ INLINE_BACKOFF_SECONDS = 120.0  # Pause inline downloads after a failure.
 
 # Retention (see the migration plan; tuned from Phase 0 measurements:
 # a country-week is ~5-8k rows / under 1 MB).
-FULL_WEEKS_RETAINED = 8        # Full dataset kept for the last N weeks.
+FULL_WEEKS_RETAINED = 8        # Full dataset kept for the last N weeks
+                               # (tracked countries; every other covered
+                               # storefront keeps its active week only).
 TRACKED_WEEKS_RETAINED = 65    # Tracked-term history kept as far as Apple's
 BACKFILL_WEEKS = 65            # rolling retention reaches.
 
 INGEST_BATCH_ROWS = 2000       # bulk_create chunk size.
 
-# Week-activation sanity gates (bad-data quarantine).
-MIN_WEEK_ROWS = 500
+# A storefront Apple answered with no rows is asked again after this many
+# weeks: Apple Ads opens in new countries now and then.
+UNCOVERED_RECHECK_WEEKS = 8
+
+# Week-activation sanity gates (bad-data quarantine). Small storefronts
+# publish short lists in full (week of 2026-11-22: Hungary 488 rows,
+# Finland 413, Estonia 86, Iceland 27, each over 8 to 15 genres), so the
+# floor only catches an empty or broken answer; a truncated download is
+# caught by the shrink check against the previous week.
+MIN_WEEK_ROWS = 20
 MIN_PREV_RATIO = 0.3           # vs the previous active week's row count.
 MAX_CONSTANT_SHARE = 0.95      # a week that is >95% one value is broken.
 MIN_GENRES = 3
@@ -166,6 +177,42 @@ def _tracked_countries() -> list[str]:
 
 def _tracked_terms(country: str) -> set[str]:
     return {term for term, c in _tracked_pairs() if c == country}
+
+
+def _untracked_due(target: dt.date) -> list[str]:
+    """Storefronts with no tracked keyword whose latest week is due.
+
+    Apple publishes popularity for every storefront where Apple Ads
+    operates, and a keyword searched there for the first time should find
+    a current value: until 2026-12 only tracked countries were synced, and
+    a country whose searches had aged out of the history kept serving the
+    week it last had (Norway: August) while its rows were pruned. Each is
+    asked once per week for that week only; one Apple answered with no
+    rows is asked again after UNCOVERED_RECHECK_WEEKS.
+    """
+    from .. import countries
+
+    block = storage.load_apple_settings()["apple_ads"]
+    tracked = set(_tracked_countries())
+    due = []
+    for code in sorted(countries.CODES - tracked):
+        if block["active_weeks"].get(code, "") >= target.isoformat():
+            continue
+        state = block["storefronts"].get(code) or {}
+        asked = state.get("week", "")
+        if asked >= target.isoformat():
+            continue
+        if state.get("covered") is False and asked and \
+                asked > api.weeks_back(target, UNCOVERED_RECHECK_WEEKS).isoformat():
+            continue
+        due.append(code)
+    return due
+
+
+def _mark_storefront(code: str, week: dt.date, covered: bool) -> None:
+    storefronts = dict(storage.load_apple_settings()["apple_ads"]["storefronts"])
+    storefronts[code] = {"week": week.isoformat(), "covered": covered}
+    storage.save_apple_settings(apple_ads={"storefronts": storefronts})
 
 
 # ── Pacing (Layer 1) ─────────────────────────────────────────────────────
@@ -352,19 +399,32 @@ def _refresh_current_values(country: str, week: dt.date) -> None:
 
 
 def prune_top_terms() -> None:
-    """Apply the retention policy (also covers the old missing-prune gap)."""
+    """Apply the retention policy (also covers the old missing-prune gap).
+
+    A country's ACTIVE week is never pruned: it is what lookups serve, and
+    pruning it left a country answering from a cache nothing could refresh.
+    Tracked countries keep FULL_WEEKS_RETAINED full weeks and their tracked
+    terms' history; every other storefront keeps its active week only.
+    """
     from ..models import AppleTopTerm
 
     latest = api.latest_available_week()
     tracked_cutoff = api.weeks_back(latest, TRACKED_WEEKS_RETAINED)
     full_cutoff = api.weeks_back(latest, FULL_WEEKS_RETAINED)
-    AppleTopTerm.objects.filter(week__lt=tracked_cutoff).delete()
+    active_weeks = storage.load_apple_settings()["apple_ads"]["active_weeks"]
     for country in (
         AppleTopTerm.objects.values_list("country", flat=True).distinct()
     ):
-        AppleTopTerm.objects.filter(
-            country=country, week__lt=full_cutoff
-        ).exclude(term__in=_tracked_terms(country)).delete()
+        active = active_weeks.get(country)
+        rows = AppleTopTerm.objects.filter(country=country)
+        if active:
+            rows = rows.exclude(week=dt.date.fromisoformat(active))
+        tracked = _tracked_terms(country)
+        if not tracked:
+            rows.delete()
+            continue
+        rows.filter(week__lt=tracked_cutoff).delete()
+        rows.filter(week__lt=full_cutoff).exclude(term__in=tracked).delete()
 
 
 # ── Core sync run ────────────────────────────────────────────────────────
@@ -379,6 +439,7 @@ def _run_sync(force: bool = False) -> None:
 
     countries = _tracked_countries() or ["us"]
     target = api.latest_available_week()
+    others = [c for c in _untracked_due(target) if c not in countries]
     run_state = {"requests": 0, "pacing": BASE_PACING_DELAY}
     outcome, error_message = "completed", ""
 
@@ -413,6 +474,13 @@ def _run_sync(force: bool = False) -> None:
             # Reload the block so later countries see fresh active_weeks.
             block = storage.load_apple_settings()["apple_ads"]
 
+        # Every other storefront at its latest week, after the tracked
+        # ones so they never wait behind 170 storefronts.
+        for country in others:
+            with _status_lock:
+                _sync_status["country"] = country
+            _sync_untracked(credentials, ad_account_id, country, target, run_state)
+
         _run_impressions(credentials, ad_account_id, run_state)
         _run_backfill(credentials, ad_account_id, run_state)
     except _CeilingReached:
@@ -437,6 +505,36 @@ def _run_sync(force: bool = False) -> None:
     prune_top_terms()
     _update_coverage()
     _finish(outcome, error_message)
+
+
+def _sync_untracked(credentials, ad_account_id, country, target, run_state) -> None:
+    """One storefront nobody tracks: its latest week, once.
+
+    No rows at all means Apple does not report that storefront this week.
+    A week that fails the sanity checks is logged and not retried until the
+    next week: nobody is waiting on this country, so it must not cost a
+    request every hour.
+    """
+    try:
+        rows = _fetch_week(credentials, ad_account_id, country, target, run_state)
+    except (AppleAdsAuthError, AppleAdsRateLimitedError):
+        raise  # About the account or Apple's load, never this storefront.
+    except AppleAdsError as e:
+        # A storefront Apple Ads does not serve may answer with an error
+        # rather than an empty page; either way it is asked again later.
+        logger.info("Untracked storefront %s not served (%s): %s", country, target, e)
+        _mark_storefront(country, target, covered=False)
+        return
+    if not rows:
+        _mark_storefront(country, target, covered=False)
+        return
+    _mark_storefront(country, target, covered=True)
+    reason = _week_sane(country, target, rows)
+    if reason:
+        logger.info("Untracked week skipped (%s, %s): %s", country, target, reason)
+        return
+    _persist_rows(rows)
+    _activate_week(country, target)
 
 
 def _missing_weeks(active_iso, target: dt.date, force: bool) -> list[dt.date]:
@@ -628,10 +726,12 @@ def _work_pending() -> bool:
     countries = _tracked_countries() or ["us"]
     if any(block["active_weeks"].get(c, "") < target for c in countries):
         return True
-    return any(
+    if any(
         not (block["backfill"].get(c) or {}).get("done")
         for c in countries
-    )
+    ):
+        return True
+    return bool(_untracked_due(api.latest_available_week()))
 
 
 def _recently_attempted() -> bool:

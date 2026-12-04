@@ -60,8 +60,8 @@ COLUMN_TIPS = {
         "combined across fields."
     ),
     "popularity": (
-        "How sought after the keyword is. It is an index, not a number of searches: "
-        "compare countries by Opportunity."
+        "How sought after the keyword is, on its own country's scale: compare "
+        "countries by Opportunity."
     ),
     "difficulty": (
         "How hard it is to rank, 0 to 100, judged by the apps already ranking: their "
@@ -88,6 +88,11 @@ COLUMN_TIPS = {
         "checked on the App Store for real demand."
     ),
 }
+
+
+# The hover of an empty popularity whose keyword the App Store completes
+# nothing for (aso/suggestions.py): nobody searches it, so it has none.
+UNSEARCHED_TIP = "The App Store suggests nothing for this as people type it."
 
 
 def column_tip(column: str, subject: str = "new_app") -> str:

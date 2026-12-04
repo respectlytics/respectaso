@@ -221,8 +221,6 @@ class IconNamesTest(SimpleTestCase):
 
         for item in scoring.classification_legend():
             self.assertIn(item["icon"], icons.ICONS, item["label"])
-        for advice in [*scoring._DIFF_ONLY_TARGETING.values(), scoring._DIFF_ONLY_DEFAULT]:
-            self.assertIn(advice[0], icons.ICONS, advice[1])
         source = (Path(settings.BASE_DIR) / "aso/services.py").read_text(encoding="utf-8")
         names = re.findall(r'"icon": "([^"]*)"', source)
         self.assertTrue(names)

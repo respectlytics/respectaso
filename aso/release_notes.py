@@ -38,7 +38,33 @@ _LAST_SEEN_FILENAME = "whats_new_last_seen.txt"
 
 
 # Newest first. See the module docstring for the schema and rules.
-RELEASES = [{'version': '3.2.2',
+RELEASES = [{'version': '3.3.0',
+  'date': '2026-12-04',
+  'title': 'Popularity that fits every country',
+  'kind': 'feature',
+  'sections': [
+      {'heading': 'Popularity in every country',
+       'intro': [],
+       'items': [
+           ('Popularity reads on each country\'s own scale, the way Apple scores it, so numbers '
+            'outside the United States sit much closer to Apple\'s own.'),
+           ('Opportunity, downloads and keyword tags outside the United States follow the same '
+            'scale.'),
+           ('A keyword the App Store never suggests as people type, such as a run of random letters, '
+            'gets no popularity and the Low Volume tag.'),
+           ('Keywords typed without accents count apps whose names carry them, so '
+            '<em>pocasi</em> counts an app named <em>Počasí</em>.'),
+           ('With Apple Ads connected, Apple\'s popularity comes in for every country Apple covers, '
+            'smaller countries included, not only the ones you track.'),
+       ]},
+      {'heading': 'Smoother',
+       'items': [
+           'Sales &amp; growth brings in yesterday\'s numbers as soon as Apple publishes them.',
+           ('When OpenRouter stops a run, RespectASO names the limit that stopped it, such as your '
+            'key\'s own credit limit, and what to do next.'),
+       ]},
+  ]},
+ {'version': '3.2.2',
   'date': '2026-11-22',
   'title': 'Settings → AI shows that your AI is ready',
   'kind': 'patch',

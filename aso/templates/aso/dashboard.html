@@ -310,6 +310,8 @@
                             <td class="px-3 py-2 text-center text-sm font-semibold" data-sort-value="{{ result.effective_popularity|default:'-1' }}">
                                 {% if result.effective_popularity is not None %}
                                 {% popularity_cell result result.popularity_delta|trend_arrow forloop.counter0 history_results|length %}
+                                {% elif result.completed is False %}
+                                {% unsearched_cell %}
                                 {% else %}
                                 <span class="text-slate-400 text-xs font-normal">N/A</span>
                                 {% endif %}

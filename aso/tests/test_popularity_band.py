@@ -170,14 +170,14 @@ class EstimatorV2Test(TestCase):
         estimator = PopularityEstimator()
         competitors = [self._app(f"Indeed Job Search {i}", 1_000_000 // (i + 1))
                        for i in range(10)]
-        components = estimator.signal_components(competitors, "indeed")
+        components = estimator.signal_components(competitors, "indeed", "us")
         expected = estimator.V2_WEIGHTS["intercept"] + sum(
             weight * components[name]
             for name, weight in estimator.V2_WEIGHTS.items()
             if name != "intercept"
         )
         expected = round(max(1, min(100, expected)))
-        self.assertEqual(estimator.estimate(competitors, "indeed"), expected)
+        self.assertEqual(estimator.estimate(competitors, "indeed", "us"), expected)
 
     def test_popular_brand_outranks_unknown_brand(self):
         """Same shape, different observable magnitude: a dominant
@@ -193,16 +193,16 @@ class EstimatorV2Test(TestCase):
             self._app(f"Unrelated App {i}", 3_000) for i in range(5)
         ]
         self.assertGreater(
-            estimator.estimate(popular, "indeed"),
-            estimator.estimate(unknown, "zblorb") + 20,
+            estimator.estimate(popular, "indeed", "us"),
+            estimator.estimate(unknown, "zblorb", "us") + 20,
         )
 
     def test_no_competitors_returns_none(self):
         from aso.services import PopularityEstimator
 
-        self.assertIsNone(PopularityEstimator().estimate([], "anything"))
+        self.assertIsNone(PopularityEstimator().estimate([], "anything", "us"))
         self.assertIsNone(
-            PopularityEstimator().signal_components([], "anything")
+            PopularityEstimator().signal_components([], "anything", "us")
         )
 
     def test_output_clipped_to_1_100(self):
@@ -211,8 +211,8 @@ class EstimatorV2Test(TestCase):
         estimator = PopularityEstimator()
         tiny = [self._app("x", 0)]
         huge = [self._app("mega app exact", 10_000_000, "Games")] * 25
-        self.assertGreaterEqual(estimator.estimate(tiny, "zz"), 1)
-        self.assertLessEqual(estimator.estimate(huge, "mega app exact"), 100)
+        self.assertGreaterEqual(estimator.estimate(tiny, "zz", "us"), 1)
+        self.assertLessEqual(estimator.estimate(huge, "mega app exact", "us"), 100)
 
 
 class RecalculateStoredPopularityTest(StorageTestBase):
@@ -241,7 +241,7 @@ class RecalculateStoredPopularityTest(StorageTestBase):
         stats = recalculate_stored_popularity()
         result.refresh_from_db()
         no_data.refresh_from_db()
-        expected = PopularityEstimator().estimate(competitors, "indeed")
+        expected = PopularityEstimator().estimate(competitors, "indeed", "us")
         self.assertEqual(result.popularity_score, expected)
         self.assertEqual(result.inferred_genre, "BUSINESS")
         self.assertEqual(no_data.popularity_score, 50)  # untouched
@@ -251,7 +251,7 @@ class RecalculateStoredPopularityTest(StorageTestBase):
     def test_version_upgrade_runs_once(self):
         from unittest import mock
 
-        from aso.popularity import maybe_upgrade_estimator_version
+        from aso.popularity import ESTIMATOR_VERSION, maybe_upgrade_estimator_version
 
         with mock.patch(
             "aso.popularity.recalculate_stored_popularity",
@@ -262,7 +262,7 @@ class RecalculateStoredPopularityTest(StorageTestBase):
             maybe_upgrade_estimator_version()  # marker set: no second run
         self.assertEqual(recompute.call_count, 1)
         block = storage.load_apple_settings()["apple_ads"]
-        self.assertEqual(block["est_version"], 2)
+        self.assertEqual(block["est_version"], ESTIMATOR_VERSION)
 
 
 class PopularityCellPopoverTest(StorageTestBase):

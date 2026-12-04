@@ -38,24 +38,24 @@ def apps(n=25, name="Habit Tracker"):
 
 class MeasureTests(TestCase):
     def test_a_keyword_carries_only_the_published_fields(self):
-        row = exporter.measure("habit tracker", "head", apps(), popularity=True)
+        row = exporter.measure("habit tracker", "head", apps(), popularity=True, storefront="us")
         self.assertEqual(set(row), set(exporter.FIELDS))
-        row = exporter.measure("habit tracker", "head", apps(), popularity=False)
+        row = exporter.measure("habit tracker", "head", apps(), popularity=False, storefront="us")
         self.assertEqual(set(row), set(exporter.FIELDS) - {"popularity_estimate"})
 
     def test_the_estimate_is_the_one_the_app_shows_as_est(self):
         competitors = apps()
-        row = exporter.measure("habit tracker", "head", competitors, popularity=True)
-        self.assertEqual(row["popularity_estimate"], PopularityEstimator().estimate(competitors, "habit tracker"))
+        row = exporter.measure("habit tracker", "head", competitors, popularity=True, storefront="us")
+        self.assertEqual(row["popularity_estimate"], PopularityEstimator().estimate(competitors, "habit tracker", "us"))
         self.assertEqual(row["popularity_estimate"], resolve_popularity(competitors, "habit tracker", "us").internal)
 
     def test_the_top_ten_figures(self):
-        row = exporter.measure("habit tracker", "head", apps(), popularity=False)
+        row = exporter.measure("habit tracker", "head", apps(), popularity=False, storefront="us")
         self.assertEqual(row["top10_title_matches"], 5)
         self.assertEqual(row["top10_median_ratings"], 20500)
 
     def test_no_results_is_said_not_scored(self):
-        row = exporter.measure("zzqx", "long_tail", [], popularity=True)
+        row = exporter.measure("zzqx", "long_tail", [], popularity=True, storefront="us")
         self.assertEqual((row["difficulty"], row["popularity_estimate"], row["difficulty_label"]),
                          (None, None, "No results"))
 

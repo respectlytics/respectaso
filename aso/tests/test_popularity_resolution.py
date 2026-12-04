@@ -253,6 +253,7 @@ class ResolvePopularityTest(TempDataDirMixin, TestCase):
                 "popularity_fallback",
                 "popularity_cap",
                 "popularity_genre",
+                "popularity_unsearched_tip",
             },
         )
         # Non-fallback rows carry no cap context.

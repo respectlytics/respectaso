@@ -50,6 +50,7 @@ class SyncTestBase(StorageTestBase):
     """Temp DATA_DIR + a connected v1 configuration + patched network."""
 
     databases = "__all__"
+    untracked_storefronts: tuple | None = ()
 
     def setUp(self):
         super().setUp()
@@ -67,6 +68,11 @@ class SyncTestBase(StorageTestBase):
                               return_value=WEEK),
             mock.patch.object(sync, "_pace", lambda *a, **k: None),
         ]
+        if self.untracked_storefronts is not None:
+            # The tracked-country tests run without the ~170 untracked
+            # storefronts (UntrackedStorefrontsTest covers those).
+            self._patches.append(mock.patch.object(
+                sync, "_untracked_due", return_value=list(self.untracked_storefronts)))
         for p in self._patches:
             p.start()
             self.addCleanup(p.stop)
@@ -187,6 +193,18 @@ class QuarantineTest(SyncTestBase):
         self.assertNotIn("us", block["active_weeks"])
         self.assertEqual(block["last_sync_status"], "partial")
         self.assertIn("looked incomplete", block["last_sync_error"])
+
+    def test_a_small_storefronts_short_list_is_accepted(self):
+        """Hungary published 488 terms for the week of 2026-11-22, Iceland
+        27: complete lists that a 500-row floor quarantined forever."""
+        with mock.patch.object(
+            api, "query_search_term_popularity",
+            return_value=(_sane_week_rows(count=27), -1),
+        ):
+            sync._run_sync()
+        block = storage.load_apple_settings()["apple_ads"]
+        self.assertEqual(block["active_weeks"]["us"], WEEK.isoformat())
+        self.assertEqual(AppleTopTerm.objects.count(), 27)
 
     def test_near_constant_week_quarantined(self):
         rows = _sane_week_rows(popularity=50)  # every value identical
@@ -422,6 +440,105 @@ class PruneTest(SyncTestBase):
         self.assertEqual(remaining, {
             ("any term", recent), ("kept term", old_full),
         })
+
+
+class ActiveWeekNeverPrunedTest(SyncTestBase):
+    def test_a_country_nobody_tracks_keeps_its_active_week_only(self):
+        """Norway, 2026-12: its searches aged out, its weeks were pruned, and
+        lookups kept serving August from a cache nothing refreshed."""
+        active = api.weeks_back(WEEK, sync.FULL_WEEKS_RETAINED + 3)
+        older = api.weeks_back(WEEK, sync.FULL_WEEKS_RETAINED + 4)
+        recent = api.weeks_back(WEEK, 1)
+        storage.save_apple_settings(apple_ads={"active_weeks": {"no": active.isoformat()}})
+        for week in (active, older, recent):
+            AppleTopTerm.objects.create(
+                term="vaer", country="no", genre="WEATHER", week=week,
+                rank_in_genre=1, popularity_in_genre=50, popularity=60, popularity_tier=3,
+            )
+        sync.prune_top_terms()
+        self.assertEqual(list(AppleTopTerm.objects.filter(country="no").values_list("week", flat=True)), [active])
+
+    def test_a_tracked_country_keeps_an_old_active_week(self):
+        self._track("kept term", "us")
+        stale = api.weeks_back(WEEK, sync.TRACKED_WEEKS_RETAINED + 2)
+        storage.save_apple_settings(apple_ads={"active_weeks": {"us": stale.isoformat()}})
+        AppleTopTerm.objects.create(
+            term="other term", country="us", genre="BUSINESS", week=stale,
+            rank_in_genre=1, popularity_in_genre=50, popularity=50, popularity_tier=3,
+        )
+        sync.prune_top_terms()
+        self.assertTrue(AppleTopTerm.objects.filter(country="us", week=stale).exists())
+
+
+class UntrackedStorefrontsTest(SyncTestBase):
+    """Every storefront Apple covers is kept current, not only tracked ones."""
+
+    untracked_storefronts = None
+
+    def setUp(self):
+        super().setUp()
+        self.codes = mock.patch("aso.countries.CODES", frozenset({"us", "gr", "no", "ru"}))
+        self.codes.start()
+        self.addCleanup(self.codes.stop)
+        self._track("habit tracker", "us")
+
+    def answer(self, country, **kwargs):
+        if country == "ru":
+            return [], None
+        if country == "no":
+            raise api.AppleAdsError("storefront not served")
+        return _sane_week_rows(), None
+
+    def run_sync(self):
+        with mock.patch.object(api, "query_search_term_popularity",
+                               side_effect=lambda creds, acct, country, **kw: self.answer(country, **kw)) as query, \
+                mock.patch.object(sync, "_run_impressions"), mock.patch.object(sync, "_run_backfill"):
+            sync._run_sync()
+        return [c.kwargs["country"] for c in query.call_args_list]
+
+    def test_covered_storefronts_get_their_latest_week(self):
+        asked = self.run_sync()
+        block = storage.load_apple_settings()["apple_ads"]
+        self.assertEqual(asked[0], "us")  # tracked first
+        self.assertEqual(sorted(asked[1:]), ["gr", "no", "ru"])
+        self.assertEqual(block["active_weeks"]["gr"], WEEK.isoformat())
+        self.assertTrue(AppleTopTerm.objects.filter(country="gr", week=WEEK).exists())
+        self.assertEqual(block["storefronts"]["ru"], {"week": WEEK.isoformat(), "covered": False})
+        self.assertEqual(block["storefronts"]["no"], {"week": WEEK.isoformat(), "covered": False})
+        self.assertEqual(block["last_sync_status"], "completed")
+
+    def test_each_is_asked_once_a_week(self):
+        self.run_sync()
+        self.assertEqual(sync._untracked_due(WEEK), [])
+        self.assertEqual(self.run_sync(), [])  # the US is current too
+
+    def test_an_uncovered_storefront_is_asked_again_after_weeks(self):
+        self.run_sync()
+        later = api.weeks_back(WEEK, -sync.UNCOVERED_RECHECK_WEEKS)
+        self.assertEqual(sync._untracked_due(api.weeks_back(WEEK, -1)), ["gr"])
+        self.assertEqual(sorted(sync._untracked_due(later)), ["gr", "no", "ru"])
+
+    def test_a_quarantined_untracked_week_waits_for_next_week(self):
+        def tiny(country, **kwargs):
+            if country == "us":
+                return _sane_week_rows(), None
+            return ([_api_row("one")], None) if country == "gr" else ([], None)
+        self.answer = tiny
+        self.run_sync()
+        block = storage.load_apple_settings()["apple_ads"]
+        self.assertNotIn("gr", block["active_weeks"])
+        self.assertEqual(block["storefronts"]["gr"]["covered"], True)
+        self.assertNotIn("gr", sync._untracked_due(WEEK))
+        self.assertNotIn("incomplete", block["last_sync_error"])
+
+    def test_pending_untracked_storefronts_start_the_worker(self):
+        with mock.patch.object(sync, "_start_worker") as start:
+            storage.save_apple_settings(apple_ads={
+                "active_weeks": {"us": WEEK.isoformat()},
+                "backfill": {"us": {"done": True}},
+            })
+            sync.maybe_run_sync()
+        start.assert_called_once()
 
 
 class EnsureCountryDatasetTest(SyncTestBase):

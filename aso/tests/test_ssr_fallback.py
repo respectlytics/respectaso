@@ -333,7 +333,7 @@ class ScoringParityTest(TestCase):
         difficulty_calc = DifficultyCalculator()
         download_est = DownloadEstimator()
 
-        popularity = popularity_est.estimate(apps, keyword) or 0
+        popularity = popularity_est.estimate(apps, keyword, country) or 0
         difficulty, breakdown = difficulty_calc.calculate(apps, keyword=keyword)
         opportunity = calc_opportunity(popularity, difficulty)
         downloads = download_est.estimate(popularity, country=country)

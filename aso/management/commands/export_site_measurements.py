@@ -63,7 +63,7 @@ FIELDS = ("keyword", "bucket", "difficulty", "difficulty_label", "popularity_est
 ATTEMPTS = 6
 
 
-def measure(keyword: str, bucket: str, competitors: list[dict], *, popularity: bool) -> dict:
+def measure(keyword: str, bucket: str, competitors: list[dict], *, popularity: bool, storefront: str) -> dict:
     """One keyword's published numbers from its search results."""
     if not competitors:
         row = {"keyword": keyword, "bucket": bucket, "difficulty": None, "difficulty_label": "No results",
@@ -88,7 +88,7 @@ def measure(keyword: str, bucket: str, competitors: list[dict], *, popularity: b
         "top10_median_ratings": int(statistics.median(app.get("userRatingCount", 0) or 0 for app in top10)),
     }
     if popularity:
-        row["popularity_estimate"] = PopularityEstimator().estimate(competitors, keyword)
+        row["popularity_estimate"] = PopularityEstimator().estimate(competitors, keyword, storefront)
     return row
 
 
@@ -134,7 +134,8 @@ class Command(BaseCommand):
             rows = []
             for entry in spec["keywords"]:
                 read = self.read(entry["keyword"], storefront, service, limiter, pacer)
-                rows.append(measure(entry["keyword"], entry["bucket"], read.competitors, popularity=popularity))
+                rows.append(measure(entry["keyword"], entry["bucket"], read.competitors, popularity=popularity,
+                                    storefront=storefront))
             out["pages"][page] = {"storefront": storefront, "popularity": popularity, "keywords": rows}
             self.stdout.write(f"{page}: {len(rows)} keywords in {storefront}")
         Path(options["output"]).write_text(json.dumps(out, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")

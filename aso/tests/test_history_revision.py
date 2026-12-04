@@ -91,15 +91,23 @@ class RollbackTest(TransactionTestCase):
     """
 
     def test_writes_work_after_a_rollback_and_counting_resumes(self):
+        from django.db.migrations.executor import MigrationExecutor
+
         try:
             call_command("migrate", "aso", "0018", verbosity=0)
             self.assertEqual(_triggers(), set())
-            app = App.objects.create(name="Calm Minutes")
-            keyword = Keyword.objects.create(keyword="habit tracker", app=app)
-            _result(keyword)
-            SearchResult.objects.filter(keyword=keyword).update(app_rank=3)
+            # The tables as 0018 left them: today's models carry columns added later.
+            old = MigrationExecutor(connection).loader.project_state(
+                ("aso", "0018_help_text_reads_without_dashes")).apps
+            app = old.get_model("aso", "App").objects.create(name="Calm Minutes")
+            old_keyword = old.get_model("aso", "Keyword").objects.create(keyword="habit tracker", app=app)
+            old_result = old.get_model("aso", "SearchResult")
+            old_result.objects.create(keyword=old_keyword, country="us", popularity_score=40, difficulty_score=30,
+                                      difficulty_breakdown={}, competitors_data=[])
+            old_result.objects.filter(keyword=old_keyword).update(app_rank=3)
         finally:
             call_command("migrate", verbosity=0)
+        keyword = Keyword.objects.get(pk=old_keyword.pk)
         self.assertEqual(len(_triggers()), _trigger_count())
         before = history_revision.count()
         _result(keyword, country="gb")

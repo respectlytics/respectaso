@@ -4,7 +4,7 @@ RespectASO has two popularity sources:
 
   internal - PopularityEstimator's signal-based estimate from iTunes
              competitor data, calibrated to Apple's 1-100 scale (estimate
-             v2; see ESTIMATOR_VERSION below). Works for every keyword in
+             v3; see ESTIMATOR_VERSION below). Works for every keyword in
              every storefront.
   apple    - Apple's official searchPopularity1to100 (observed floor ~40)
              from the Apple Ads Platform API v1 weekly top-terms dataset,
@@ -23,6 +23,10 @@ Rules enforced here (and guarded by aso_pro/tests/test_scoring_consistency.py):
     (sync.ensure_country_dataset). Loops that score many keywords must
     still call prefetch_apple_values() with the whole list first - it
     materializes the cache rows in one pass.
+  * A keyword the App Store's search suggestions do not complete
+    (aso/suggestions.py, asked once a day beside the day's search and kept
+    on its KeywordDayRead) has no estimate: nobody searches it, like
+    "dkjhdfkdf". Apple's own value for a listed term still wins.
   * When the Apple source is active but a keyword has no Apple value
     (absent from the dataset = not among its category's top 500 terms,
     or the country has no dataset), the internal estimate is used with
@@ -53,6 +57,7 @@ class PopularityResolution(NamedTuple):
     is_fallback: bool       # True iff apple selected but this term had no data
     genre_hint: str = ""    # Apple genre bucket inferred from competitors
     absent_ceiling: int | None = None  # cap applied on fallback (None = uncapped)
+    unsearched: bool = False  # no popularity because the App Store's suggestions do not complete the term
 
 
 def reported_by_apple(resolution) -> bool:
@@ -137,7 +142,35 @@ def make_absent_cap_lookup():
     return lookup
 
 
-def resolve_popularity(competitors, keyword, country, apple_lookup=None):
+_TODAYS_READ = object()
+
+
+def guarded_estimate(internal, completed):
+    """The estimate as a keyword's suggestions leave it: none when the App
+    Store completes nothing for the keyword (``completed`` False), as it is
+    otherwise (True, or None: not asked or not told)."""
+    return None if completed is False else internal
+
+
+def todays_completion(keyword, country):
+    """Whether today's read of the keyword completed (KeywordDayRead), None
+    when there is none or it was not told. A table read, never Apple."""
+    from .local_day import local_date
+    from .models import KeywordDayRead
+
+    try:
+        from django.utils import timezone
+
+        return KeywordDayRead.objects.filter(
+            term=normalize_term(keyword), country=(country or "").strip().lower(),
+            day=local_date(timezone.now()),
+        ).values_list("completed", flat=True).first()
+    except Exception as e:  # noqa: BLE001 (the guard must never break scoring)
+        logger.debug("Completion lookup failed: %s", e)
+        return None
+
+
+def resolve_popularity(competitors, keyword, country, apple_lookup=None, completed=_TODAYS_READ):
     """Resolve popularity for a keyword from both sources.
 
     Args:
@@ -147,6 +180,9 @@ def resolve_popularity(competitors, keyword, country, apple_lookup=None):
         apple_lookup: Optional pre-fetched {normalized_term: popularity} dict
             from AppleSearchPopularity.bulk_lookup() - pass it in loops that
             score many keywords to avoid one query per keyword.
+        completed: Whether the App Store's suggestions complete the keyword
+            (the day's read's ``completed``); read from today's read when
+            not given.
 
     Returns:
         PopularityResolution.
@@ -154,7 +190,13 @@ def resolve_popularity(competitors, keyword, country, apple_lookup=None):
     from .apple_ads.genres import infer_genre
     from .services import PopularityEstimator
 
-    internal = PopularityEstimator().estimate(competitors, keyword)
+    internal = PopularityEstimator().estimate(competitors, keyword, country)
+    guarded = False
+    if internal is not None:
+        if completed is _TODAYS_READ:
+            completed = todays_completion(keyword, country)
+        internal = guarded_estimate(internal, completed)
+        guarded = internal is None
     apple = _apple_value(keyword, country, apple_lookup)
     source_setting = get_popularity_source()
     genre_hint = infer_genre(competitors) or ""
@@ -173,6 +215,7 @@ def resolve_popularity(competitors, keyword, country, apple_lookup=None):
         is_fallback=is_fallback,
         genre_hint=genre_hint,
         absent_ceiling=ceiling,
+        unsearched=guarded and effective is None,
     )
 
 
@@ -183,16 +226,18 @@ POPULARITY_PROVENANCE_KEYS = (
     "popularity_fallback",
     "popularity_cap",
     "popularity_genre",
+    "popularity_unsearched_tip",
 )
 
 
 
-def resolution_from_stored(internal, apple, country, genre="") -> PopularityResolution:
+def resolution_from_stored(internal, apple, country, genre="", completed=None) -> PopularityResolution:
     """Rebuild a resolution from values already on a row.
 
     The same PopularityResolution live scoring produces, so a stored row
     renders exactly like a fresh one. SearchResult and OpportunityScanResult
     both call this instead of each keeping a copy of the six lines.
+    ``completed`` is the row's own answer from the App Store's suggestions.
     """
     source_setting = get_popularity_source()
     ceiling = (
@@ -210,20 +255,27 @@ def resolution_from_stored(internal, apple, country, genre="") -> PopularityReso
         is_fallback=is_fallback,
         genre_hint=genre or "",
         absent_ceiling=ceiling,
+        unsearched=completed is False and effective is None,
     )
+
 
 def popularity_fields(resolution: PopularityResolution) -> dict:
     """Standard dual-source fields for result dicts (AI tabs, MCP, views).
 
     Spread into any payload whose "popularity" key carries the effective
-    value, so every renderer receives both sources plus provenance.
+    value, so every renderer receives both sources plus provenance, and
+    whether the keyword is one nobody searches.
     popularity_cap/popularity_genre feed the badge popover's per-row
     explanation on fallback rows (the cap applied and the display label
     of the category it came from); both are empty on non-fallback rows.
     """
     from .apple_ads.genres import genre_label
+    from .column_tips import UNSEARCHED_TIP
 
     return {
+        # A keyword nobody searches: every popularity cell shows N/A with this
+        # on hover (popularity-display.js), whatever number the row carries.
+        "popularity_unsearched_tip": UNSEARCHED_TIP if resolution.unsearched else "",
         "popularity_internal": resolution.internal,
         "popularity_apple": resolution.apple,
         "popularity_source": resolution.source,
@@ -641,7 +693,13 @@ def recompute_all_classifications():
 # Bumped when the estimator's calibrated logic changes in a way that
 # requires re-scoring stored history. Version 2 = the 2026-08 calibration
 # against Apple's official dataset (see PopularityEstimator.V2_WEIGHTS).
-ESTIMATOR_VERSION = 2
+# v3: the same weights; names are matched with accents aside (aso.words.fold,
+# whole words only), and Country Opportunity Finder rows are re-scored too
+# (LOCAL_LANGUAGE_POPULARITY_PLAN.md, the third study).
+# v4: the same weights, placed on each storefront's own scale (services.store_shift),
+# and a keyword the App Store completes nothing for keeps no estimate
+# (STORE_SCALE_POPULARITY_PLAN.md, the fifth and sixth studies).
+ESTIMATOR_VERSION = 4
 
 # Bumped when the classification RULE changes, which is separate from the
 # estimator's weights: same popularity, different label. v2 taught
@@ -675,7 +733,9 @@ CLASSIFICATION_VERSION = 9
 # rating and velocity curves, and the small result set cap that ended at 4.
 # v3: the breakdown's sentences carry no dash between words (aso/copy_rules.py);
 # the scores do not move.
-DIFFICULTY_VERSION = 3
+# v4: title matching ignores accents (aso.words.fold), so "pocasi" counts an
+# app named "Počasí" (LOCAL_LANGUAGE_POPULARITY_PLAN.md).
+DIFFICULTY_VERSION = 4
 
 
 def recalculate_stored_difficulty() -> dict:
@@ -774,6 +834,79 @@ def upgrade_stored_history() -> None:
     maybe_upgrade_difficulty_version()
     tidy_history_days()
     maybe_upgrade_classification_version()
+    maybe_repair_completions()
+
+
+# Seconds between two keywords' calls in the one-time repair of stored rows.
+REPAIR_PAUSE = 1.0
+
+
+def repair_stored_completions(*, pause: float | None = None) -> dict:
+    """Ask once per keyword and storefront whether the App Store completes
+    the keywords stored before the guard existed (Search History and Country
+    Opportunity Finder rows with ``completed`` empty), and empty the estimate
+    of every row of a keyword it does not complete, so history reads as a
+    new search would (repair stored data at once).
+
+    Resumable: only rows still empty are asked, and a storefront without a
+    verified id answers at once without asking Apple. Returns {"asked",
+    "not_completed", "failed"}; ``failed`` counts calls that could not be
+    told, which the start-up upgrade retries at the next start.
+    """
+    import time
+
+    from . import countries, suggestions
+    from .models import OpportunityScanResult, SearchResult
+
+    pause = REPAIR_PAUSE if pause is None else pause
+    stats = {"asked": 0, "not_completed": 0, "failed": 0}
+    # (term, storefront) -> ([SearchResult ids], [OpportunityScanResult ids]): rows are
+    # updated by id, so a keyword stored in another case or spacing is never missed.
+    pairs: dict[tuple[str, str], tuple[list, list]] = {}
+    for pk, keyword, country in SearchResult.objects.filter(completed__isnull=True).values_list(
+            "pk", "keyword__keyword", "country"):
+        pairs.setdefault((normalize_term(keyword), country), ([], []))[0].append(pk)
+    for pk, keyword, country in OpportunityScanResult.objects.filter(completed__isnull=True).values_list(
+            "pk", "keyword_text", "country"):
+        pairs.setdefault((normalize_term(keyword), country), ([], []))[1].append(pk)
+    for (term, country), (result_ids, scan_ids) in pairs.items():
+        entry = countries.get(country)
+        if not entry or not entry.storefront:
+            continue
+        answer = suggestions.completion(term, country)
+        stats["asked"] += 1
+        if answer is None:
+            stats["failed"] += 1
+        else:
+            update = {"completed": answer} if answer else {"completed": False, "popularity_score": None}
+            for model, ids in ((SearchResult, result_ids), (OpportunityScanResult, scan_ids)):
+                for start in range(0, len(ids), 500):
+                    model.objects.filter(pk__in=ids[start:start + 500]).update(**update)
+            stats["not_completed"] += answer is False
+        time.sleep(pause)
+    return stats
+
+
+def maybe_repair_completions() -> None:
+    """The guard's one-time repair of stored rows (repair_stored_completions
+    above), last because it asks the App Store, about
+    one keyword a second. Marked done once no call failed; a failure leaves
+    the marker, and the next start asks only the rows still empty."""
+    from .apple_ads import storage as apple_storage
+
+    block = apple_storage.load_apple_settings()["apple_ads"]
+    if block.get("completions_repaired"):
+        return
+    try:
+        stats = repair_stored_completions()
+    except Exception as e:  # noqa: BLE001 (never block the app's start; retried at the next start)
+        logger.error("Suggestions repair failed: %s", e)
+        return
+    if stats["not_completed"]:
+        recompute_all_classifications()
+    logger.info("Suggestions repair: %s", stats)
+    if not stats["failed"]:
+        apple_storage.save_apple_settings(apple_ads={"completions_repaired": True})
 
 
 def tidy_history_days() -> None:
@@ -816,61 +949,61 @@ def start_history_upgrade() -> None:
 
 
 def recalculate_stored_popularity() -> dict:
-    """Re-score every stored SearchResult with the current estimator.
+    """Re-score every stored estimate with the current estimator.
 
-    Uses each row's own frozen competitors_data snapshot, so history
-    stays true to what was observed at the time - only the estimation
-    FUNCTION changes. Also stores the inferred genre bucket (feeds the
-    genre-aware fallback cap) and recomputes classifications.
+    Uses each row's own frozen competitors_data snapshot and storefront, so
+    history stays true to what was observed at the time - only the
+    estimation FUNCTION changes. A row whose keyword the App Store did not
+    complete (``completed`` False) keeps no estimate. Covers Search History rows and Country
+    Opportunity Finder rows, which store the estimate the same way. Also
+    stores the inferred genre bucket (feeds the genre-aware fallback cap)
+    and recomputes classifications.
 
     Returns {"total", "rewritten", "skipped_no_competitors",
     "reclassified"}.
     """
     from .apple_ads.genres import infer_genre
-    from .models import SearchResult
+    from .models import OpportunityScanResult, SearchResult
     from .services import PopularityEstimator
 
     estimator = PopularityEstimator()
-    total = rewritten = skipped = 0
-    batch = []
-    qs = SearchResult.objects.all().only(
-        "id", "popularity_score", "inferred_genre", "competitors_data",
+    stats = {"total": 0, "rewritten": 0, "skipped_no_competitors": 0}
+
+    def rescore(model, rows, keyword_of):
+        batch = []
+        for row in rows:
+            stats["total"] += 1
+            competitors = row.competitors_data or []
+            if not competitors:
+                stats["skipped_no_competitors"] += 1
+                continue
+            new_score = guarded_estimate(
+                estimator.estimate(competitors, keyword_of(row), row.country), row.completed)
+            new_genre = infer_genre(competitors) or ""
+            if new_score != row.popularity_score or new_genre != row.inferred_genre:
+                row.popularity_score = new_score
+                row.inferred_genre = new_genre
+                batch.append(row)
+                stats["rewritten"] += 1
+            if len(batch) >= 200:
+                model.objects.bulk_update(batch, ["popularity_score", "inferred_genre"])
+                batch = []
+        if batch:
+            model.objects.bulk_update(batch, ["popularity_score", "inferred_genre"])
+
+    rescore(SearchResult, rows_in_batches(SearchResult.objects.all().only(
+        "id", "popularity_score", "inferred_genre", "competitors_data", "country", "completed",
         "keyword__keyword",
-    ).select_related("keyword")
-    for result in rows_in_batches(qs, 200):
-        total += 1
-        competitors = result.competitors_data or []
-        if not competitors:
-            skipped += 1
-            continue
-        new_score = estimator.estimate(competitors, result.keyword.keyword)
-        new_genre = infer_genre(competitors) or ""
-        if (new_score != result.popularity_score
-                or new_genre != result.inferred_genre):
-            result.popularity_score = new_score
-            result.inferred_genre = new_genre
-            batch.append(result)
-            rewritten += 1
-        if len(batch) >= 200:
-            SearchResult.objects.bulk_update(
-                batch, ["popularity_score", "inferred_genre"]
-            )
-            batch = []
-    if batch:
-        SearchResult.objects.bulk_update(
-            batch, ["popularity_score", "inferred_genre"]
-        )
+    ).select_related("keyword"), 200), lambda row: row.keyword.keyword)
+    rescore(OpportunityScanResult, rows_in_batches(OpportunityScanResult.objects.all().only(
+        "id", "popularity_score", "inferred_genre", "competitors_data", "country", "keyword_text", "completed",
+    ), 200), lambda row: row.keyword_text)
     reclassified = recompute_all_classifications()
     logger.info(
         "Estimator v%d recompute: %d/%d rows rewritten, %d reclassified.",
-        ESTIMATOR_VERSION, rewritten, total, reclassified,
+        ESTIMATOR_VERSION, stats["rewritten"], stats["total"], reclassified,
     )
-    return {
-        "total": total,
-        "rewritten": rewritten,
-        "skipped_no_competitors": skipped,
-        "reclassified": reclassified,
-    }
+    return {**stats, "reclassified": reclassified}
 
 
 def maybe_upgrade_classification_version() -> None:

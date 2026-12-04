@@ -55,6 +55,9 @@ _current_test = ["(outside a test)"]
 
 # A test run never holds the Mac awake (aso/keep_awake.py); its own test patches this back.
 os.environ.setdefault("RESPECTASO_NO_KEEP_AWAKE", "1")
+# Nor asks the App Store's suggestions beside every day's search (aso/suggestions.py
+# completion answers None, as when the call fails); the guard's own tests clear it.
+os.environ.setdefault("RESPECTASO_NO_SUGGESTIONS", "1")
 
 
 class NetworkBlockedInTests(OSError):

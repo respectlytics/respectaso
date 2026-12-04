@@ -247,7 +247,10 @@
         var rank = index + 1;
         var flag = r.country_flag || '';
         var popularity = (r.popularity === null || r.popularity === undefined)
-            ? '<span class="text-slate-400">N/A</span>'
+            ? (r.unsearched_tip
+                ? '<span class="text-slate-400" data-tip="' + JP.esc(r.unsearched_tip) + '" tabindex="0" aria-label="N/A. ' +
+                  JP.esc(r.unsearched_tip) + '">N/A</span>'
+                : '<span class="text-slate-400">N/A</span>')
             : formatPopularityCell(r);
         return '<tr class="border-b border-white/5 hover:bg-white/5 cursor-pointer transition-colors" ' +
             'data-country="' + JP.esc(r.country) + '" data-index="' + index + '">' +
@@ -278,6 +281,10 @@
     // What #1 pays here, as every Downloads at #1 column shows it. Sorted
     // by the high end, like the other tables.
     function atFirstCell(r) {
+        // No popularity, no searches to count: a dash, as in the Keywords table.
+        if (r.popularity === null) {
+            return '<td class="px-3 py-2 text-center text-slate-400" data-sort-value="-1">\u2014</td>';
+        }
         var range = r.downloads_at_first || [0, 0];
         return '<td class="px-3 py-2 text-center text-slate-300 whitespace-nowrap" data-sort-value="' +
             range[1] + '">' + fmt(range[0]) + '-' + fmt(range[1]) +

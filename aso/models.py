@@ -154,7 +154,8 @@ class SearchResult(models.Model):
         blank=True,
         help_text=(
             "RespectASO's estimate (1-100, calibrated to Apple's official "
-            "popularity scale, estimate v2)."
+            "popularity scale and placed on the storefront's own; empty when "
+            "the App Store completes nothing for the keyword)."
         ),
     )
     apple_popularity_score = models.IntegerField(
@@ -163,6 +164,15 @@ class SearchResult(models.Model):
         help_text=(
             "Apple's official searchPopularity1to100 at snapshot time "
             "(null when the keyword was not among Apple's top terms)."
+        ),
+    )
+    completed = models.BooleanField(
+        null=True,
+        blank=True,
+        help_text=(
+            "Whether the App Store's search suggestions completed the keyword "
+            "(aso/suggestions.py); False means nobody searches it and the "
+            "estimate is empty; null when it was not asked or could not be told."
         ),
     )
     difficulty_score = models.IntegerField(
@@ -285,7 +295,7 @@ class SearchResult(models.Model):
 
         return resolution_from_stored(
             self.popularity_score, self.apple_popularity_score,
-            self.country, self.inferred_genre,
+            self.country, self.inferred_genre, completed=self.completed,
         )
 
     @property
@@ -407,6 +417,15 @@ class KeywordDayRead(models.Model):
     competitors = models.JSONField(
         default=list,
         help_text="The first 25 apps as full app dicts; emptied once the day is over.",
+    )
+    completed = models.BooleanField(
+        null=True,
+        blank=True,
+        help_text=(
+            "Whether the App Store's search suggestions completed the keyword "
+            "(aso/suggestions.py); False means nobody searches it and the "
+            "estimate is empty; null when it was not asked or could not be told."
+        ),
     )
     fetched_at = models.DateTimeField(help_text="When Apple answered.")
 
@@ -967,6 +986,7 @@ class OpportunityScanResult(models.Model):
     keyword_text = models.CharField(max_length=200)
     popularity_score = models.IntegerField(null=True, blank=True)        # RespectASO estimate
     apple_popularity_score = models.IntegerField(null=True, blank=True)  # Apple's own value
+    completed = models.BooleanField(null=True, blank=True)  # the App Store completes it (SearchResult.completed)
     inferred_genre = models.CharField(max_length=80, blank=True, default="")
     difficulty_score = models.IntegerField(default=0)
     app_rank = models.IntegerField(null=True, blank=True)
@@ -992,7 +1012,7 @@ class OpportunityScanResult(models.Model):
 
         return resolution_from_stored(
             self.popularity_score, self.apple_popularity_score,
-            self.country, self.inferred_genre,
+            self.country, self.inferred_genre, completed=self.completed,
         )
 
     @property

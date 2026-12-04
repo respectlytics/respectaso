@@ -1209,38 +1209,22 @@ def targeting_description(label, popularity, difficulty, country=None, app=None,
                  "nothing, but do not give it a title or subtitle slot.")
     return skip
 
-# Difficulty-only fallbacks (when popularity is unknown)
-_DIFF_ONLY_TARGETING = {
-    25: ("dot", "Easy to Rank", "bg-green-900/20 text-green-300 border-green-500/20",
-         "Low competition: a well-optimized app can rank quickly."),
-    50: ("dot", "Moderate", "bg-yellow-900/20 text-yellow-300 border-yellow-500/20",
-         "Achievable with strong ASO."),
-    75: ("dot", "Competitive", "bg-orange-900/20 text-orange-300 border-orange-500/20",
-         "Consider long-tail variants."),
-}
-_DIFF_ONLY_DEFAULT = ("dot", "Very Competitive", "bg-red-900/20 text-red-300 border-red-500/20",
-                      "Dominated by established apps. Target easier keywords first.")
-
-
 def get_targeting_advice(popularity, difficulty, country=None, app=None, app_rank=None,
                          keyword=None):
     """Return (icon, label, css_classes, description) for ASO targeting.
 
     The single source of truth for the badge; the label comes from
     classify_keyword() for the same app, and the description is composed for
-    this row (targeting_description).
+    this row (targeting_description). No popularity (a keyword nobody
+    searches, or one without results) counts as none, exactly as the stored
+    classification and the Insight filter count it: Low Volume.
     """
-    if popularity is not None:
-        label = classify_keyword(popularity, difficulty, country, app, app_rank, keyword)
-        icon, _, css, _ = _TARGETING[label]
-        return icon, label, css, targeting_description(
-            label, popularity, difficulty, country, app, app_rank, keyword,
-        )
-    # Difficulty-only (popularity unavailable)
-    for threshold, advice in sorted(_DIFF_ONLY_TARGETING.items()):
-        if difficulty <= threshold:
-            return advice
-    return _DIFF_ONLY_DEFAULT
+    popularity = popularity or 0
+    label = classify_keyword(popularity, difficulty, country, app, app_rank, keyword)
+    icon, _, css, _ = _TARGETING[label]
+    return icon, label, css, targeting_description(
+        label, popularity, difficulty, country, app, app_rank, keyword,
+    )
 
 
 def targeting_payload(popularity, difficulty, country=None, app=None,

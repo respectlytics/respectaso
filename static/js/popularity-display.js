@@ -201,7 +201,17 @@
             || (tip.badge === BADGES.est && active === 'internal');
     }
 
+    // A keyword nobody searches has no popularity: N/A, with the reason on
+    // hover and focus (the server's popularity_unsearched_tip).
+    function unsearchedCell(row) {
+        var why = String(row.popularity_unsearched_tip).replace(/&/g, '&amp;').replace(/"/g, '&quot;')
+            .replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        return '<span class="text-sm text-slate-400" data-tip="' + why + '" tabindex="0" aria-label="N/A. '
+            + why + '">N/A</span>';
+    }
+
     function formatPopularityCell(row, extraHtml, idx, total) {
+        if (row.popularity_unsearched_tip) { return unsearchedCell(row); }
         var tip = resolveTip(row);
         var number = '<span class="text-sm font-semibold text-purple-400' + (isPlain(tip) ? ' cursor-help' : '') + '">'
             + esc(row.popularity) + '</span>';
@@ -221,6 +231,7 @@
      * tab's chip styling.
      */
     function formatPopularityChipCell(row, chipHtml) {
+        if (row.popularity_unsearched_tip) { return unsearchedCell(row); }
         var tip = resolveTip(row);
         return '<div class="leading-tight inline-block text-center">'
             + '<span class="inline-flex items-center justify-center gap-1">'

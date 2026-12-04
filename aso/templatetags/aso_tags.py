@@ -8,7 +8,7 @@ from django.utils.safestring import mark_safe
 
 from aso import countries, icons as product_icons
 from aso.services import compound_form
-from aso.words import word_spans
+from aso.words import fold, fold_with_origin, origin_span, stands_alone, word_spans
 
 register = template.Library()
 
@@ -149,6 +149,18 @@ def _info_icon(tip, extra=""):
         '<svg class="{}" fill="none" stroke="currentColor" viewBox="0 0 24 24" data-tip="{}"{}>'
         '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="{}"/></svg>',
         INFO_ICON_CLASS, tip, extra, INFO_ICON_PATH,
+    )
+
+
+@register.simple_tag
+def unsearched_cell():
+    """N/A for a keyword the App Store completes nothing for, with the
+    reason on hover and focus (aso.column_tips UNSEARCHED_TIP)."""
+    from aso.column_tips import UNSEARCHED_TIP
+
+    return format_html(
+        '<span class="text-slate-400 text-xs font-normal" data-tip="{}" tabindex="0" aria-label="N/A. {}">N/A</span>',
+        UNSEARCHED_TIP, UNSEARCHED_TIP,
     )
 
 
@@ -576,13 +588,13 @@ _HL_CLS_ALL = "bg-amber-500/25 text-amber-300 rounded px-0.5"
 _HL_CLS_PART = "bg-slate-400/20 text-slate-300 rounded px-0.5"
 
 
-def _compound_span(title, compound):
+def _compound_span(folded, compound):
     """(start, end) of the keyword's run-together form where it starts a
-    word of the title ("ScrollLess" for "scroll less"), or None."""
+    word of the folded title ("ScrollLess" for "scroll less"), or None."""
     if not compound:
         return None
-    for start, end in word_spans(title):
-        if title[start:end].lower().startswith(compound):
+    for start, end in word_spans(folded):
+        if folded[start:end].startswith(compound):
             return (start, start + len(compound))
     return None
 
@@ -629,33 +641,39 @@ def highlight_keyword(title, keyword, autoescape=True):
     if not words:
         return escape(title_str)
 
-    title_lower = title_str.lower()
-    kw_lower = " ".join(words).lower()
-    present = [w for w in words if w.lower() in title_lower]
+    # Matched as names are matched everywhere (aso.words.has_phrase): as
+    # spelled, inside a word too, and accents aside only as whole words;
+    # the marks drawn on the letters as written.
+    folded, origin = fold_with_origin(title_str)
 
-    if len(words) > 1 and kw_lower in title_lower:
-        phrase_re = re.compile(re.escape(kw_lower), re.IGNORECASE)
-        spans = [m.span() for m in phrase_re.finditer(title_str)]
-        return _render_marks(title_str, spans, _HL_CLS_EXACT)
+    def found(typed):
+        spans = []
+        for m in re.finditer(re.escape(fold(typed)), folded):
+            start, end = origin_span(title_str, origin, *m.span())
+            if title_str[start:end].lower() == typed.lower() or stands_alone(folded, *m.span()):
+                spans.append((start, end))
+        return spans
 
-    compound = _compound_span(
-        title_str, compound_form([w.lower() for w in words])
-    )
+    if len(words) > 1:
+        spans = found(" ".join(words))
+        if spans:
+            return _render_marks(title_str, spans, _HL_CLS_EXACT)
+
+    compound = _compound_span(folded, compound_form([fold(w) for w in words]))
     if compound:
-        return _render_marks(title_str, [compound], _HL_CLS_EXACT)
+        return _render_marks(title_str, [origin_span(title_str, origin, *compound)], _HL_CLS_EXACT)
 
-    if not present:
+    per_word = [found(w) for w in words]
+    spans = [span for word_spans_ in per_word for span in word_spans_]
+    if not spans:
         return escape(title_str)
+    present = sum(1 for word_spans_ in per_word if word_spans_)
     if len(words) == 1:
         cls = _HL_CLS_EXACT
-    elif len(present) == len(words):
+    elif present == len(words):
         cls = _HL_CLS_ALL
     else:
         cls = _HL_CLS_PART
-    word_re = re.compile(
-        "|".join(re.escape(w) for w in present), re.IGNORECASE
-    )
-    spans = [m.span() for m in word_re.finditer(title_str)]
     return _render_marks(title_str, spans, cls)
 
 

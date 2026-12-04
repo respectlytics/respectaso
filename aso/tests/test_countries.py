@@ -342,10 +342,13 @@ class ScoreColumnsExplainThemselvesTest(SimpleTestCase):
         with open(os.path.join(BASE_DIR, rel)) as f:
             return f.read()
 
-    def test_popularity_says_it_is_an_index_not_a_count(self):
+    def test_popularity_says_it_is_on_its_own_countrys_scale(self):
+        """Owner, 2026-12-04: 50 in one country is not 50 in another, and the
+        hover says so, never text on the screen."""
         from aso.column_tips import column_tip
 
-        self.assertIn("It is an index, not a number of searches", column_tip("popularity"))
+        self.assertIn("on its own country's scale", column_tip("popularity"))
+        self.assertIn("compare countries by Opportunity", column_tip("popularity"))
         for rel in ("aso/templates/aso/dashboard.html",
                     "aso/templates/aso/opportunity.html"):
             with self.subTest(rel=rel):

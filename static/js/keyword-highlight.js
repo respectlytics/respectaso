@@ -39,14 +39,76 @@
         return words.length > 1 ? words.join('') : '';
     }
 
-    // [start, end] of the compound where it starts a word of the title.
-    function compoundSpan(title, compound) {
+    // Names matched as aso.words.fold matches them: lowercase, the accents
+    // of Latin and Greek letters gone (chosen by code point, as there), ß as
+    // "ss" and ς as σ. Every other script keeps its marks.
+    const FOLDED_RANGES = [[0x0041, 0x024F], [0x1E00, 0x1EFF], [0x0370, 0x03FF], [0x1F00, 0x1FFF]];
+    const FOLD_SPELLINGS = { '\u00df': 'ss', '\u03c2': '\u03c3' };
+    const MARK = /^\p{M}$/u;
+
+    function foldsMarks(ch) {
+        const code = ch.codePointAt(0);
+        return FOLDED_RANGES.some(([lo, hi]) => code >= lo && code <= hi);
+    }
+
+    // Twin of aso.words.fold_with_origin: the folded text, and for each of
+    // its units where the character it came from starts and ends.
+    function foldWithOrigin(text) {
+        let folded = '';
+        const starts = [];
+        const ends = [];
+        let base = '';
+        for (let i = 0; i < text.length;) {
+            const ch = String.fromCodePoint(text.codePointAt(i));
+            const end = i + ch.length;
+            let piece;
+            if (MARK.test(ch)) {
+                piece = base && foldsMarks(base) ? '' : ch;
+            } else {
+                let decomposed = ch.normalize('NFD');
+                base = String.fromCodePoint(decomposed.codePointAt(0));
+                if (foldsMarks(base)) decomposed = Array.from(decomposed).filter(c => !MARK.test(c)).join('');
+                piece = Array.from(decomposed.toLowerCase()).map(c => FOLD_SPELLINGS[c] || c).join('').normalize('NFC');
+            }
+            for (let k = 0; k < piece.length; k++) { starts.push(i); ends.push(end); }
+            folded += piece;
+            i = end;
+        }
+        return { folded, starts, ends };
+    }
+
+    function fold(text) {
+        return foldWithOrigin(text).folded;
+    }
+
+    // Twin of aso.words.origin_span: the written span a folded span came
+    // from, marks that folded away after its last letter included.
+    function originSpan(text, map, start, end) {
+        const first = map.starts[start];
+        let last = map.ends[end - 1];
+        while (last < text.length && MARK.test(String.fromCodePoint(text.codePointAt(last)))
+               && (end >= map.starts.length || map.starts[end] > last)) {
+            last += String.fromCodePoint(text.codePointAt(last)).length;
+        }
+        return [first, last];
+    }
+
+    // Twin of aso.words.stands_alone: no word character touches the span.
+    const WORD_CHAR = /^[\p{L}\p{M}\p{N}]$/u;
+    function standsAlone(text, start, end) {
+        const before = start > 0 ? text[start - 1] : '';
+        const after = end < text.length ? text[end] : '';
+        return !(before && WORD_CHAR.test(before)) && !(after && WORD_CHAR.test(after));
+    }
+
+    // [start, end] of the compound where it starts a word of the folded title.
+    function compoundSpan(folded, compound) {
         if (!compound) return null;
         // The words of aso/words.py: letters, combining marks, digits.
         const wordRe = /[\p{L}\p{M}\p{N}]+/gu;
         let m;
-        while ((m = wordRe.exec(title)) !== null) {
-            if (m[0].toLowerCase().startsWith(compound)) {
+        while ((m = wordRe.exec(folded)) !== null) {
+            if (m[0].startsWith(compound)) {
                 return [m.index, m.index + compound.length];
             }
         }
@@ -84,28 +146,37 @@
         if (!title) return '';
         const titleStr = String(title);
         if (!keyword) return escHtml(titleStr);
-        const words = String(keyword).trim().split(/\s+/).filter(Boolean);
-        if (!words.length) return escHtml(titleStr);
+        const typed = String(keyword).trim().split(/\s+/).filter(Boolean);
+        if (!typed.length) return escHtml(titleStr);
 
-        const titleLower = titleStr.toLowerCase();
-        const kwLower = words.join(' ').toLowerCase();
-        const present = words.filter(w => titleLower.includes(w.toLowerCase()));
+        // Matched as aso.words.has_phrase matches names: as spelled, inside
+        // a word too, and accents aside only as whole words.
+        const map = foldWithOrigin(titleStr);
+        const folded = map.folded;
+        const found = word => allSpans(folded, new RegExp(escRe(fold(word)), 'gu'))
+            .filter(([s, e]) => {
+                const [ws, we] = originSpan(titleStr, map, s, e);
+                return titleStr.slice(ws, we).toLowerCase() === word.toLowerCase() || standsAlone(folded, s, e);
+            })
+            .map(([s, e]) => originSpan(titleStr, map, s, e));
 
-        if (words.length > 1 && titleLower.includes(kwLower)) {
-            const re = new RegExp(escRe(kwLower), 'giu');
-            return renderMarks(titleStr, allSpans(titleStr, re), CLS_EXACT);
+        if (typed.length > 1) {
+            const spans = found(typed.join(' '));
+            if (spans.length) return renderMarks(titleStr, spans, CLS_EXACT);
         }
 
-        const compound = compoundSpan(titleStr, compoundForm(words.map(w => w.toLowerCase())));
-        if (compound) return renderMarks(titleStr, [compound], CLS_EXACT);
+        const compound = compoundSpan(folded, compoundForm(typed.map(fold)));
+        if (compound) return renderMarks(titleStr, [originSpan(titleStr, map, compound[0], compound[1])], CLS_EXACT);
 
-        if (!present.length) return escHtml(titleStr);
+        const perWord = typed.map(found);
+        const spans = [].concat(...perWord);
+        if (!spans.length) return escHtml(titleStr);
+        const present = perWord.filter(w => w.length).length;
         let cls;
-        if (words.length === 1) cls = CLS_EXACT;
-        else if (present.length === words.length) cls = CLS_ALL;
+        if (typed.length === 1) cls = CLS_EXACT;
+        else if (present === typed.length) cls = CLS_ALL;
         else cls = CLS_PART;
-        const re = new RegExp(present.map(escRe).join('|'), 'giu');
-        return renderMarks(titleStr, allSpans(titleStr, re), cls);
+        return renderMarks(titleStr, spans, cls);
     }
 
     global.highlightKeyword = highlightKeyword;

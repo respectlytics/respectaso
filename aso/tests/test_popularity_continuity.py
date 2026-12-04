@@ -65,9 +65,10 @@ TWO_RESULTS = ("document scanner seniors", [
 # rating count of the strongest exact-title match in the top five); the big
 # swap comes from the leader cut at the middle of a very short result list.
 # The open items in STRENGTH_AND_RANK_CALIBRATION_PLAN.md, D7c and D7e; each
-# bound is the largest step measured (the studies where they found more than
-# these fixtures), so a fix lowers them and nothing can raise them.
-KNOWN_TITLE_FLIP = 17.0     # study: 16.7 on "capcut pro"; BRAND_JUMP: 14.1
+# bound is the largest step these fixtures can show, so a fix lowers them and
+# nothing can raise them. Real searches go further: the third study measured a
+# flip of 22 on held-out terms (LOCAL_LANGUAGE_POPULARITY_PLAN.md).
+KNOWN_TITLE_FLIP = 17.0     # second study: 16.7 on "capcut pro"; BRAND_JUMP: 14.1
 KNOWN_SWAP = 38.0           # second study: 38 with two results; TWO_RESULTS
 KNOWN_ONE_MORE_RESULT = 4.5  # FULL_PAGE, the fifth result: 4.3
 
@@ -77,11 +78,16 @@ def fields():
         yield keyword, build(keyword, apps, publishers)
 
 
-def raw_estimate(competitors, keyword) -> float:
+# An English store, and one whose main language is not English, where the
+# store-language signal (x_store_gap) also moves with the titles.
+STOREFRONTS = ("us", "gr")
+
+
+def raw_estimate(competitors, keyword, country="us") -> float:
     """The estimate before rounding, clamped exactly as estimate() clamps:
     the rounded one moves in steps of one by design."""
     estimator = PopularityEstimator()
-    components = estimator.signal_components(competitors, keyword)
+    components = estimator.signal_components(competitors, keyword, country)
     raw = estimator.V2_WEIGHTS["intercept"] + sum(
         weight * components[name]
         for name, weight in estimator.V2_WEIGHTS.items()
@@ -141,15 +147,16 @@ class OneAppMovesItLittleTest(SimpleTestCase):
     def test_one_title_gaining_or_losing_the_keyword(self):
         """The known jump: never above what the study measured."""
         worst = 0.0
-        for keyword, competitors in fields():
-            base = raw_estimate(competitors, keyword)
-            for index in range(min(10, len(competitors))):
-                flipped = list(competitors)
-                flipped[index] = _flip_title(flipped[index], keyword)
-                moved = raw_estimate(flipped, keyword)
-                worst = max(worst, abs(moved - base))
-                self.assertLessEqual(abs(moved - base), KNOWN_TITLE_FLIP,
-                                     f"{keyword}: flipping #{index + 1}")
+        for country in STOREFRONTS:
+            for keyword, competitors in fields():
+                base = raw_estimate(competitors, keyword, country)
+                for index in range(min(10, len(competitors))):
+                    flipped = list(competitors)
+                    flipped[index] = _flip_title(flipped[index], keyword)
+                    moved = raw_estimate(flipped, keyword, country)
+                    worst = max(worst, abs(moved - base))
+                    self.assertLessEqual(abs(moved - base), KNOWN_TITLE_FLIP,
+                                         f"{country} {keyword}: flipping #{index + 1}")
         # The fixture reproduces the jump, so a fix shows up here as a
         # failure of this line, and the bound above then comes down with it.
         self.assertGreater(worst, 12.0)
@@ -157,15 +164,16 @@ class OneAppMovesItLittleTest(SimpleTestCase):
     def test_two_neighbours_swapping_places(self):
         """The known jump: never above what the study measured."""
         worst = 0.0
-        for keyword, competitors in fields():
-            base = raw_estimate(competitors, keyword)
-            for index in range(len(competitors) - 1):
-                swapped = list(competitors)
-                swapped[index], swapped[index + 1] = swapped[index + 1], swapped[index]
-                moved = raw_estimate(swapped, keyword)
-                worst = max(worst, abs(moved - base))
-                self.assertLessEqual(abs(moved - base), KNOWN_SWAP,
-                                     f"{keyword}: #{index + 1} and #{index + 2} swap")
+        for country in STOREFRONTS:
+            for keyword, competitors in fields():
+                base = raw_estimate(competitors, keyword, country)
+                for index in range(len(competitors) - 1):
+                    swapped = list(competitors)
+                    swapped[index], swapped[index + 1] = swapped[index + 1], swapped[index]
+                    moved = raw_estimate(swapped, keyword, country)
+                    worst = max(worst, abs(moved - base))
+                    self.assertLessEqual(abs(moved - base), KNOWN_SWAP,
+                                         f"{country} {keyword}: #{index + 1} and #{index + 2} swap")
         # TWO_RESULTS reproduces it, so a fix shows up here first.
         self.assertGreater(worst, 25.0)
 

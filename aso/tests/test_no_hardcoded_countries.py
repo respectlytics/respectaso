@@ -33,6 +33,9 @@ ALLOWED = {
     "aso/tests/test_no_hardcoded_countries.py",
     "aso/tests/test_opportunity_scans.py",
     "aso/management/commands/probe_storefronts.py",
+    # The storefronts a popularity study measured (LOCAL_LANGUAGE_POPULARITY_PLAN.md,
+    # registered before its data was fetched): a sample, not a list of where the app works.
+    "aso/management/commands/apple_estimator_study.py",
     "docs",
 }
 

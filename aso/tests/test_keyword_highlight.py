@@ -18,6 +18,7 @@ import json
 import os
 import shutil
 import subprocess
+import unicodedata
 import unittest
 from typing import ClassVar
 
@@ -235,6 +236,24 @@ class PythonJsParityTest(SimpleTestCase):
         ("शेयरबाजार Live", "शेयर बाजार"),
         ("Scroll Scroll Scroll", "scroll"),
         ("Untitled", ""),
+        # Accents aside, as names are matched (aso.words.fold).
+        ("Παιχνίδια Χωρίς Ίντερνετ", "παιχνιδια χωρις ιντερνετ"),
+        ("Παιχνίδια για παιδιά", "παιχνιδια"),
+        ("Calendário Menstrual", "calendario"),
+        ("Počasí ČHMÚ", "pocasi"),
+        ("Straße Navi", "strasse"),
+        ("Strasse Navi", "straße"),
+        ("ΧΑΡΤΗΣ Πόλης", "χαρτης"),
+        ("Йога для всіх", "йога"),
+        (unicodedata.normalize("NFD", "Calendário Menstrual"), "calendario menstrual"),
+        ("🎮 Jogos Grátis", "jogos gratis"),
+        # Accents aside only as whole words: "aç" is not the "ac" of "Racer",
+        # while a match as spelled still counts inside a word, as it always did.
+        ("Traffic Racer", "aç"),
+        ("Kapıyı Aç: Kilit", "ac"),
+        ("CoinMarketCap: Crypto", "cap"),
+        ("Start Drawing Art", "art"),
+        ("Bomber Ace: WW2", "aç ace"),
     ]
 
     def test_same_html_from_both_renderers(self):

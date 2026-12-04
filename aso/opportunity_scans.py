@@ -35,7 +35,7 @@ from django.db.models import F
 from django.utils import timezone
 
 from . import countries, day_reads, run_queue, throttle
-from .column_tips import opportunity_subline
+from .column_tips import UNSEARCHED_TIP, opportunity_subline
 from .keyword_scoring import score_country
 from .models import App, OpportunityScan, OpportunityScanResult
 from .popularity import popularity_fields, prefetch_apple_values, reported_by_apple
@@ -273,6 +273,7 @@ def country_payload(row, *, heavy=False) -> dict:
         "market_source": entry.market_source if entry else "derived",
         "popularity": popularity,
         **popularity_fields(resolution),
+        "unsearched_tip": UNSEARCHED_TIP if popularity is None and row.completed is False else "",
         "difficulty": row.difficulty_score,
         "difficulty_label": difficulty_label(row.difficulty_score),
         "difficulty_color": difficulty_color(row.difficulty_score),
@@ -385,7 +386,7 @@ def scan_payload(scan, *, include_results=False) -> dict:
     if include_results:
         rows = list(scan.results.all().only(
             "country", "order_index", "keyword_text", "popularity_score",
-            "apple_popularity_score", "inferred_genre", "difficulty_score",
+            "apple_popularity_score", "completed", "inferred_genre", "difficulty_score",
             "app_rank", "competitor_count", "top_competitor", "top_ratings",
         ))
         results = [country_payload(row) for row in rows]
@@ -446,6 +447,7 @@ def save_to_history(scan, codes=None) -> int:
             {
                 "popularity_score": row.popularity_score,
                 "apple_popularity_score": row.apple_popularity_score,
+                "completed": row.completed,
                 "inferred_genre": row.inferred_genre,
                 "difficulty_score": row.difficulty_score,
                 "difficulty_breakdown": row.difficulty_breakdown,
@@ -672,6 +674,7 @@ def _store(pk, keyword, index, code, scored) -> None:
             "keyword_text": keyword,
             "popularity_score": resolution.internal,
             "apple_popularity_score": resolution.apple,
+            "completed": getattr(scored.get("day_read"), "completed", None),
             "inferred_genre": resolution.genre_hint or "",
             "difficulty_score": scored["difficulty_score"],
             "difficulty_breakdown": scored["difficulty_breakdown"],

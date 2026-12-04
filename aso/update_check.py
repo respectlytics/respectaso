@@ -7,7 +7,7 @@ from docs/development/STORE_AUTOPILOT_PLAN.md step 14:
   in DATA_DIR/update_check.json; every other page load that day gets the
   stored answer, so a restart does not ask again.
 - The call carries exactly three values: the version (``v``), the edition
-  (``e``: free, pro or docker) and the macOS major version (``os``, empty
+  (``e``: mac for the Mac app, free and Pro alike, or docker) and the macOS major version (``os``, empty
   off macOS). No identifier, no stored random value. "Check now" adds
   ``manual=1`` so the server does not count that copy twice the same day.
 - Offline, the stored answer stands and no error shows. A call that got no
@@ -61,14 +61,11 @@ _retry_after = None  # time.monotonic() before which an unreached call is not re
 
 
 def edition() -> str:
-    """pro when the Pro app is installed, docker in the Docker image, else free."""
-    from django.apps import apps as django_apps
-
-    if django_apps.is_installed("aso_pro"):
-        return "pro"
+    """docker in the Docker image, else mac. Free and Pro send the same value:
+    the update answer is the same for both, so the call does not tell them apart."""
     if os.environ.get("RESPECTASO_DOCKER") == "1":
         return "docker"
-    return "free"
+    return "mac"
 
 
 def macos_major() -> str:

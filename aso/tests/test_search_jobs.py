@@ -528,7 +528,7 @@ class EndpointTest(JobTestBase):
         self.assertEqual(set(payload), {
             "keyword", "country", "popularity_score", "popularity_internal", "popularity_apple",
             "popularity_source", "popularity_fallback", "popularity_cap", "popularity_genre",
-            "difficulty_score", "opportunity_score",
+            "popularity_unsearched_tip", "difficulty_score", "opportunity_score",
             "difficulty_label", "difficulty_color",
             "difficulty_breakdown", "competitors", "result_id", "app_rank", "app_name",
             "app_icon", "classification", "targeting",

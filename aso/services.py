@@ -29,7 +29,7 @@ from aso import countries
 # app). rating_volume_score stays importable from here.
 from .strength import volume_score as rating_volume_score
 from .throttle import BASE_DELAY, AdaptiveITunesRateLimiter
-from .words import tokenize_words
+from .words import fold, has_phrase, tokenize_words
 
 logger = logging.getLogger(__name__)
 
@@ -141,12 +141,14 @@ _TOKEN_NORMALIZATION = {
 
 
 def _tokenize(text: str) -> list[str]:
-    r"""Tokenize into lowercase words for robust title matching.
+    r"""Tokenize into words for matching names (titles, sellers).
 
-    Words as everywhere else in RespectASO (aso/words.py): accents, other
-    scripts and their combining marks stay part of the token.
+    Words as everywhere else in RespectASO (aso/words.py), folded first
+    (aso.words.fold): "παιχνιδια" matches "Παιχνίδια", "calendario"
+    matches "Calendário", as people type them and as the App Store finds
+    them. Marks of other scripts stay part of the token.
     """
-    raw_tokens = tokenize_words(text)
+    raw_tokens = tokenize_words(fold(text))
     return [_TOKEN_NORMALIZATION.get(tok, tok) for tok in raw_tokens]
 
 
@@ -195,8 +197,8 @@ def _keyword_title_evidence(keyword: str, title: str, genre: str = "") -> dict[s
 
     Returns a normalized evidence score in [0, 1] plus match flags.
     """
-    kw = (keyword or "").lower().strip()
-    title_lower = (title or "").lower()
+    kw = fold(keyword or "").strip()
+    title_lower = fold(title or "")
     kw_token_list = _tokenize(kw)
     kw_tokens = set(kw_token_list)
     title_tokens_list = _tokenize(title_lower)
@@ -211,7 +213,7 @@ def _keyword_title_evidence(keyword: str, title: str, genre: str = "") -> dict[s
             "evidence": 0.0,
         }
 
-    exact_phrase = bool(kw and kw in title_lower) or _has_compound_form(
+    exact_phrase = has_phrase(title or "", keyword or "") or _has_compound_form(
         kw_token_list, title_tokens_list
     )
     all_words = all(tok in title_tokens for tok in kw_tokens)
@@ -378,6 +380,46 @@ def _leader_gate(index: int, n: int) -> float:
     return logistic(index) / logistic(0)
 
 
+def store_market_log(country: str) -> float:
+    """log10 of the storefront's search volume relative to the US, from the
+    one per-storefront size RespectASO keeps (aso.countries market, measured
+    or derived for all of them); 0 for the US and for an unknown code."""
+    from . import countries
+
+    entry = countries.get(country or "")
+    return math.log10(entry.market) if entry and entry.market > 0 else 0.0
+
+
+def store_shift(country: str) -> int:
+    """How far the storefront's popularity scale sits above the US's: its
+    floor minus the US floor (aso/countries.py ``floor``), 0 for the US, for
+    a code the registry does not know and for a storefront without a floor.
+
+    Apple scores every storefront on its own 1 to 100 scale, and the bottom
+    of each is the lowest value it lists there (40 in the US, 65 in Cyprus).
+    The estimate reads rating counts at US scale; adding this places it on
+    the storefront's own scale and keeps every storefront's order (the
+    fifth and sixth studies, STORE_SCALE_POPULARITY_PLAN.md sections 6 to 9:
+    the error in ten unseen storefronts fell from 18.6 to 9.4 points).
+    Uncapped since 2026-12-04 (owner)."""
+    from . import countries
+
+    entry, us = countries.get(country or ""), countries.get("us")
+    if not entry or not entry.floor or not us or not us.floor:
+        return 0
+    return entry.floor - us.floor
+
+
+def store_language_gap(country: str) -> float:
+    """1 in a storefront whose main App Store language is not English, where
+    many apps keep English names and few app names carrying a keyword says
+    less about how many people search it; 0 in an English one, and in a
+    storefront RespectASO does not know (English is its fallback)."""
+    from .locale_data import is_english_locale, primary_locale
+
+    return 0.0 if is_english_locale(primary_locale(country)) else 1.0
+
+
 class PopularityEstimator:
     """
     Estimates keyword search popularity from iTunes Search competitor data.
@@ -422,7 +464,7 @@ class PopularityEstimator:
         "x_leader_mag": 8.1524,
     }
 
-    def estimate(self, competitors: list[dict], keyword: str) -> int | None:
+    def estimate(self, competitors: list[dict], keyword: str, country: str) -> int | None:
         """
         Estimate popularity for a keyword, calibrated to Apple's scale.
 
@@ -432,20 +474,25 @@ class PopularityEstimator:
         same 1-100 language as the Apple Ads source: reported head
         keywords land around 40+, below-top-terms keywords land lower.
 
+        ``country`` is the storefront the competitors come from: in a store
+        whose main language is not English, few app names carrying the
+        keyword says less about demand (store_language_gap). The result is
+        then placed on that storefront's own scale (store_shift).
+
         Returns:
             Estimated popularity (1-100), or None if no data.
         """
-        components = self.signal_components(competitors, keyword)
+        components = self.signal_components(competitors, keyword, country)
         if components is None:
             return None
         raw = self.V2_WEIGHTS["intercept"] + sum(
             weight * components[name]
             for name, weight in self.V2_WEIGHTS.items()
             if name != "intercept"
-        )
+        ) + store_shift(country)
         return round(max(1, min(100, raw)))
 
-    def signal_components(self, competitors: list[dict], keyword: str) -> dict | None:
+    def signal_components(self, competitors: list[dict], keyword: str, country: str) -> dict | None:
         """Observable signal components feeding estimate() - and the ONLY
         feature extractor `manage.py apple_estimator_study` uses, so the
         fitted weights and the shipped code can never drift apart.
@@ -456,6 +503,15 @@ class PopularityEstimator:
                           match in the top 5 (separates popular brands
                           like "indeed" from unknown names)
           x_leader_mag  - log10 review count of the strongest top-half app
+        and the store-language signals (LOCAL_LANGUAGE_POPULARITY_PLAN.md):
+          x_store_gap     - in a store whose main App Store language is not
+                            English, how few results carry the keyword in
+                            their names (0 to 1; 0 in an English store)
+          x_store_gap_mag - the same times the smooth leader's magnitude
+        and the store's size (STORE_SCALE_POPULARITY_PLAN.md):
+          x_market        - log10 of the storefront's search volume relative
+                            to the US (aso.countries market; 0 in the US and
+                            in a storefront RespectASO does not know)
         or None when there are no competitors.
         """
         if not competitors:
@@ -605,6 +661,10 @@ class PopularityEstimator:
         # signals count at reduced weight.
         relevance_ratio = relevance_sum / n if n > 0 else 0
         relevance = max(0.3, min(1.0, relevance_ratio * 2.6))
+        # The same ramp without its floor, turned round: how few of the
+        # results carry the keyword in their names, 0 to 1.
+        title_gap = 1.0 - min(1.0, relevance_ratio * 2.6)
+        store_gap = store_language_gap(country) * title_gap
         result_score *= relevance
         leader_score *= relevance
         smooth_leader_score *= relevance
@@ -628,6 +688,9 @@ class PopularityEstimator:
             "f_leader_smooth": smooth_leader_score,
             "x_leader_mag_smooth": smooth_leader_mag,
             "x_exact_brand_smooth": exact_share * smooth_leader_mag,
+            "x_store_gap": store_gap,
+            "x_store_gap_mag": store_gap * smooth_leader_mag,
+            "x_market": store_market_log(country),
         }
 
 
@@ -652,12 +715,16 @@ class RankedSearch:
                   same order: apps[i] is the app at ranked_ids[i]
     result_count  how many apps the search returned (len(ranked_ids))
     source        "itunes", or "appstore_ssr" when the fallback answered
+    completed     whether the App Store's suggestions complete the keyword
+                  (aso/suggestions.py completion), asked beside the search
+                  by aso/day_reads.py; None when not asked or not told
     """
 
     ranked_ids: list
     apps: list
     result_count: int
     source: str
+    completed: bool | None = None
 
 
 class ITunesSearchService:

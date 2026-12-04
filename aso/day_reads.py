@@ -10,6 +10,11 @@ Its first 25 apps feed every score exactly as before; the order of all of
 them gives every app's rank, the tracked app, its twins and rivals alike, so
 a row's rank and its own competitor list can never disagree.
 
+Beside each search, the App Store's search suggestions are asked once
+whether they complete the keyword (aso/suggestions.py completion), and the
+answer is kept on the read: a keyword nobody searches gets no popularity
+estimate (aso/popularity.py), wherever it is scored.
+
 A read already stored for today (the reader's day, aso/local_day.py) is
 reused, so a keyword costs Apple one search per storefront per day wherever
 it is scored. A user's Refresh passes ``force=True``: Apple is asked again
@@ -41,6 +46,7 @@ from __future__ import annotations
 
 import logging
 import threading
+from dataclasses import replace
 from datetime import timedelta
 
 from django.db import IntegrityError, transaction
@@ -50,6 +56,7 @@ from .db_writes import delete_in_batches, update_in_batches
 from .local_day import local_date
 from .models import Keyword, KeywordDayRead
 from .popularity import normalize_term
+from .suggestions import completion
 from .throttle import apple_gate
 
 logger = logging.getLogger(__name__)
@@ -72,6 +79,13 @@ def stored_today(term, country):
     return KeywordDayRead.objects.filter(term=key_term, country=key_country, day=_today()).first()
 
 
+def _search(itunes_service, term, country):
+    """One App Store search of a keyword, with the suggestions' answer."""
+    ranked = itunes_service.search_ranked(term, country=country)
+    completed = completion(term, country)
+    return ranked if completed is None else replace(ranked, completed=completed)
+
+
 def get_or_fetch(term, country, *, itunes_service, force=False):
     """Today's read of a keyword in a storefront.
 
@@ -90,7 +104,7 @@ def get_or_fetch(term, country, *, itunes_service, force=False):
             return stored
 
     try:
-        ranked = itunes_service.search_ranked(key_term, country=key_country)
+        ranked = _search(itunes_service, key_term, key_country)
     finally:
         apple_gate.ended()      # the next paced request counts its pause from now
     return store(key_term, key_country, ranked)
@@ -105,6 +119,7 @@ def store(term, country, ranked):
         "ranked_ids": ranked.ranked_ids,
         "result_count": ranked.result_count,
         "competitors": ranked.apps,
+        "completed": getattr(ranked, "completed", None),
         "fetched_at": timezone.now(),
     }
     for attempt in range(2):
@@ -220,7 +235,7 @@ class ReadAhead:
         while (term := self._next()) is not None:
             self._wait()
             try:
-                ranked = self._itunes.search_ranked(term, country=self._country)
+                ranked = _search(self._itunes, term, self._country)
             except ITunesAPIError as exc:
                 self._failure = (term, getattr(exc, "retry_after", None))
                 continue

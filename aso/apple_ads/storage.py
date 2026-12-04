@@ -55,6 +55,9 @@ APPLE_ADS_DEFAULTS = {
     # ESTIMATOR_VERSION); < current triggers the one-time history
     # re-score at app start.
     "est_version": 1,
+    # Set once every stored row was asked whether the App Store completes its
+    # keyword (aso.popularity maybe_repair_completions).
+    "completions_repaired": False,
     # ── Weekly dataset sync state ────────────────────────────────────
     "last_sync_at": "",
     "last_sync_status": "",  # "" | completed | partial | rate_limited | error
@@ -65,6 +68,10 @@ APPLE_ADS_DEFAULTS = {
     # Per-country backfill cursor/progress:
     # {"us": {"cursor": "<ISO Sunday last ingested>", "done": bool}}
     "backfill": {},
+    # Storefronts the sync keeps current although no keyword is tracked there:
+    # {"gr": {"week": "<ISO Sunday last asked for>", "covered": bool}}.
+    # covered False means Apple answered that week with no rows at all.
+    "storefronts": {},
     # Impression-share sync state (per-install, not per-app).
     "impression_share": {
         "last_sync_at": "",

@@ -61,7 +61,7 @@ def read_keyword(kw_text, country, *, itunes_service, difficulty_calc, download_
     difficulty_score, breakdown = difficulty_calc.calculate(competitors, keyword=kw_text)
 
     # Popularity from both sources; ``pop.effective`` feeds all math.
-    pop = resolve_popularity(competitors, kw_text, country)
+    pop = resolve_popularity(competitors, kw_text, country, completed=day_read.completed)
     breakdown["download_estimates"] = {**download_est.estimate(pop.effective or 0, country=country),
                                        "searches_reported": reported_by_apple(pop)}
     return {
@@ -113,7 +113,7 @@ def score_country(kw_text, country, *, app=None, itunes_service,
 # The fields of a ``SearchResult`` that belong to the search, not the app:
 # twin rows of the same day hold the same values in all of them.
 SEARCH_FIELDS = (
-    "popularity_score", "inferred_genre", "apple_popularity_score",
+    "popularity_score", "inferred_genre", "apple_popularity_score", "completed",
     "difficulty_score", "difficulty_breakdown", "competitors_data",
 )
 
@@ -125,6 +125,7 @@ def row_fields(read) -> dict:
         "popularity_score": pop.internal,
         "inferred_genre": pop.genre_hint,
         "apple_popularity_score": pop.apple,
+        "completed": getattr(read.get("day_read"), "completed", None),
         "difficulty_score": read["difficulty_score"],
         "difficulty_breakdown": read["difficulty_breakdown"],
         "competitors_data": display_snippets(read["competitors"]),
