@@ -1,9 +1,10 @@
 """The App Store's own search suggestions (STORE_SCALE_POPULARITY_PLAN.md,
 section 8).
 
-The App Store completes what a person types from what people search. A
-phrase it offers no completion for is one nobody searches: "dkjhdfkdf" or
-"maps for seniors". The iTunes Search API still returns apps for such a
+The App Store completes what a person types from what people search, but it
+offers only a handful of suggestions, mostly app names, so a real but rare
+phrase ("call options") often gets none. Gibberish gets none at all: the
+iTunes Search API still returns apps for such a
 phrase (unrelated ones), and the estimate read them as demand: on
 2026-12-04 "qwzxpl" scored 33 in the US because Apple returned QQ.
 
@@ -12,10 +13,14 @@ letters, keyboard mash, two made-up words and real words with an invented
 suffix got no completion in 182 of 182 cases; 1 of 370 terms in Apple's
 own lists got none ("ome tv", Austria). The sixth study then passed every
 registered gate on ten unseen storefronts (plan section 9), and the guard
-shipped: ``completion`` is asked once per keyword, storefront and day, beside
-the day's App Store search (aso/day_reads.py), and a phrase it answers False
-for has no popularity estimate (aso/popularity.py). Apple's own value for a
-listed term always wins.
+shipped in 3.3.0. In 3.3.1 (plan section 11) a phrase of several words the
+suggestions do not complete passes when each word appears whole in its own
+suggestions, and a keyword that still fails gets the lowest popularity
+(services.POPULARITY_FLOOR) instead of none: on 2026-12-04, 173 of the
+owner's 176 US keywords and 120 of 120 phrases from real app names passed,
+0 of 40 random letters and keyboard mash did. ``completion`` is asked once
+per keyword, storefront and day, beside the day's App Store search
+(aso/day_reads.py). Apple's own value for a listed term always wins.
 
 A storefront answers only under its own id (aso/countries.py ``storefront``,
 each verified), and an unknown id answers an empty list like a phrase with
@@ -111,11 +116,51 @@ def _answers(country: str, storefront: int) -> bool:
     return bool(hints)
 
 
+# At most this many words of a phrase are looked up one by one, so a long
+# phrase never keeps a search (or the website's checker) waiting.
+MAX_WORDS_ASKED = 6
+
+
+def known_word(word: str, suggestions: list[str]) -> bool:
+    """Whether ``word`` appears as a whole word (a plural s and accents aside)
+    in one of the App Store's suggestions for it: "parlay" in "parlay
+    builder", not "lumi" in "lumiviewer"."""
+    target = _singular(word)
+    return any(target in {_singular(w) for w in _words(s)} for s in suggestions)
+
+
+_known: dict[tuple[str, int, date], bool] = {}
+_known_lock = threading.Lock()
+
+
+def _word_known(word: str, storefront: int) -> bool | None:
+    """known_word for one word in one storefront, asked once a day per
+    process; None when the call failed (not remembered)."""
+    key = (word, storefront, datetime.now(UTC).date())
+    with _known_lock:
+        if key in _known:
+            return _known[key]
+    hints = fetch_suggestions(word, storefront)
+    if hints is None:
+        return None
+    answer = known_word(word, hints)
+    with _known_lock:
+        if len(_known) > 20000:
+            _known.clear()
+        _known[key] = answer
+    return answer
+
+
 def completion(phrase: str, country: str) -> bool | None:
-    """Whether the App Store offers a completion for ``phrase`` in the
-    storefront ``country``: True or False, or None when that cannot be told
-    (a storefront without a verified id, a failed call, a storefront that
-    completes nothing today, tests)."""
+    """Whether ``phrase`` reads as a real search in the storefront
+    ``country``: True when the App Store's suggestions complete it, or, for a
+    phrase of several words they do not complete (real but rare, such as
+    "football parlay"), when each of its words appears whole in its own
+    suggestions. False marks gibberish ("dkjhdfkdf") and phrases with an
+    invented word ("kupos melt"), which get the lowest popularity
+    (services.POPULARITY_FLOOR). None when that cannot be told (a storefront
+    without a verified id, a failed call, a storefront that completes nothing
+    today, tests)."""
     from . import countries
 
     if os.environ.get("RESPECTASO_NO_SUGGESTIONS"):
@@ -131,4 +176,11 @@ def completion(phrase: str, country: str) -> bool | None:
         return True
     if not hints and not _answers(entry.code, storefront):
         return None
-    return False
+    words = list(dict.fromkeys(_words(phrase)))
+    if len(words) < 2:
+        return False
+    for word in words[:MAX_WORDS_ASKED]:
+        known = _word_known(word, storefront)
+        if known is not True:
+            return known
+    return True

@@ -12,8 +12,8 @@ a row's rank and its own competitor list can never disagree.
 
 Beside each search, the App Store's search suggestions are asked once
 whether they complete the keyword (aso/suggestions.py completion), and the
-answer is kept on the read: a keyword nobody searches gets no popularity
-estimate (aso/popularity.py), wherever it is scored.
+answer is kept on the read: a keyword they mark as gibberish gets the lowest
+popularity (aso/popularity.py), wherever it is scored.
 
 A read already stored for today (the reader's day, aso/local_day.py) is
 reused, so a keyword costs Apple one search per storefront per day wherever

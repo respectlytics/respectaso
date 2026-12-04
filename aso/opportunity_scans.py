@@ -35,7 +35,7 @@ from django.db.models import F
 from django.utils import timezone
 
 from . import countries, day_reads, run_queue, throttle
-from .column_tips import UNSEARCHED_TIP, opportunity_subline
+from .column_tips import opportunity_subline
 from .keyword_scoring import score_country
 from .models import App, OpportunityScan, OpportunityScanResult
 from .popularity import popularity_fields, prefetch_apple_values, reported_by_apple
@@ -273,7 +273,6 @@ def country_payload(row, *, heavy=False) -> dict:
         "market_source": entry.market_source if entry else "derived",
         "popularity": popularity,
         **popularity_fields(resolution),
-        "unsearched_tip": UNSEARCHED_TIP if popularity is None and row.completed is False else "",
         "difficulty": row.difficulty_score,
         "difficulty_label": difficulty_label(row.difficulty_score),
         "difficulty_color": difficulty_color(row.difficulty_score),

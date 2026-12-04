@@ -247,10 +247,7 @@
         var rank = index + 1;
         var flag = r.country_flag || '';
         var popularity = (r.popularity === null || r.popularity === undefined)
-            ? (r.unsearched_tip
-                ? '<span class="text-slate-400" data-tip="' + JP.esc(r.unsearched_tip) + '" tabindex="0" aria-label="N/A. ' +
-                  JP.esc(r.unsearched_tip) + '">N/A</span>'
-                : '<span class="text-slate-400">N/A</span>')
+            ? '<span class="text-slate-400">N/A</span>'
             : formatPopularityCell(r);
         return '<tr class="border-b border-white/5 hover:bg-white/5 cursor-pointer transition-colors" ' +
             'data-country="' + JP.esc(r.country) + '" data-index="' + index + '">' +

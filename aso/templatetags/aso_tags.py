@@ -153,18 +153,6 @@ def _info_icon(tip, extra=""):
 
 
 @register.simple_tag
-def unsearched_cell():
-    """N/A for a keyword the App Store completes nothing for, with the
-    reason on hover and focus (aso.column_tips UNSEARCHED_TIP)."""
-    from aso.column_tips import UNSEARCHED_TIP
-
-    return format_html(
-        '<span class="text-slate-400 text-xs font-normal" data-tip="{}" tabindex="0" aria-label="N/A. {}">N/A</span>',
-        UNSEARCHED_TIP, UNSEARCHED_TIP,
-    )
-
-
-@register.simple_tag
 def info_tip(text):
     """The (i) beside a card title, holding what the card's one line leaves
     out. Reachable by keyboard; the tip reads the same on focus."""
@@ -372,18 +360,24 @@ def _badge_popover(badge_cls, label, heading, paragraphs, note="",
 
 
 def _popularity_badge(internal, apple, source, is_fallback, cap, genre,
-                      apple_configured, idx=0, total=0, number_html=None, active="internal"):
+                      apple_configured, idx=0, total=0, number_html=None, active="internal",
+                      reason=""):
     """Badge + popover for a resolved popularity row. Mirror of
-    resolveTip() in the JS twin - same cases, same copy.
+    resolveTip() in the JS twin - same cases, same copy. ``reason`` (why a
+    keyword has the lowest popularity) opens the popover, as withReason()
+    does in the twin.
 
     A row from the source the column header names (``active``) shows no
     badge: ``number_html`` itself opens the popover (isPlain() in the twin,
     KEYWORDS_PAGE_PLAN.md M1.5). EST* and a row from the other source keep
     their badge.
     """
+    def _with_reason(cls, label, heading, paragraphs, **kwargs):
+        return _badge_popover(cls, label, heading, ([reason] if reason else []) + list(paragraphs), **kwargs)
+
     if is_fallback:
         if cap is None:
-            return _badge_popover(
+            return _with_reason(
                 _BADGE_EST_CLS, "EST*", "No Apple data for this storefront",
                 [("Apple publishes no search-popularity data for this "
                   "storefront, so RespectASO's estimate powers the score "
@@ -396,7 +390,7 @@ def _popularity_badge(internal, apple, source, is_fallback, cap, genre,
             f"{where} here this week."
         )
         if internal is not None and internal > cap:
-            return _badge_popover(
+            return _with_reason(
                 _BADGE_EST_CLS, "EST*", "Not in Apple's top terms: capped",
                 [absent_para,
                  (f"RespectASO's estimate of {internal} is scored as {cap}, "
@@ -404,7 +398,7 @@ def _popularity_badge(internal, apple, source, is_fallback, cap, genre,
                 idx=idx, total=total,
             )
         est_ref = f" ({internal})" if internal is not None else ""
-        return _badge_popover(
+        return _with_reason(
             _BADGE_EST_CLS, "EST*", "Not in Apple's top terms",
             [absent_para,
              (f"RespectASO's estimate{est_ref} already sits below Apple's "
@@ -417,7 +411,7 @@ def _popularity_badge(internal, apple, source, is_fallback, cap, genre,
             f"RespectASO estimate for comparison: {internal}"
             if internal is not None else ""
         )
-        return _badge_popover(
+        return _with_reason(
             _BADGE_ASA_CLS, "ASA", "Apple Ads popularity",
             [("Apple's official search popularity for this storefront, "
               "updated weekly: the active source powering your scores.")],
@@ -431,7 +425,7 @@ def _popularity_badge(internal, apple, source, is_fallback, cap, genre,
                 "reports no value.")
     else:
         note = ""
-    return _badge_popover(
+    return _with_reason(
         _BADGE_EST_CLS, "EST", "RespectASO estimate",
         [("RespectASO's own estimate, calibrated to Apple's official 1-100 "
           "popularity scale, the active source powering your scores.")],
@@ -467,6 +461,7 @@ def popularity_cell(result, extra_html="", idx=0, total=0):
     """
     from ..apple_ads.genres import genre_label
     from ..apple_ads.storage import load_apple_settings
+    from ..column_tips import UNSEARCHED_TIP
     from ..popularity import absent_cap
 
     effective = result.effective_popularity
@@ -498,10 +493,12 @@ def popularity_cell(result, extra_html="", idx=0, total=0):
         idx, total = 0, 0
     effective_txt = str(effective) if effective is not None else "—"
     plain_number = f'<span class="text-sm font-semibold text-purple-400 cursor-help">{effective_txt}</span>'
+    resolution = result.popularity_resolution() if hasattr(result, "popularity_resolution") else None
     badge = _popularity_badge(
         internal, apple, source, is_fallback, cap,
         genre_label(inferred_genre), apple_configured, idx=idx, total=total,
         number_html=plain_number, active=active,
+        reason=UNSEARCHED_TIP if resolution is not None and resolution.unsearched else "",
     )
     # The number opens the popover itself on a row from the header's source;
     # otherwise it stands beside its badge.

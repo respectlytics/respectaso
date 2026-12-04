@@ -420,6 +420,12 @@ def store_language_gap(country: str) -> float:
     return 0.0 if is_english_locale(primary_locale(country)) else 1.0
 
 
+# The lowest popularity a keyword can have, Apple's own lowest (Apple Ads
+# reports 5 to 100): the estimate never goes below it, and a keyword the App
+# Store's suggestions mark as gibberish gets exactly it (popularity.guarded_estimate).
+POPULARITY_FLOOR = 5
+
+
 class PopularityEstimator:
     """
     Estimates keyword search popularity from iTunes Search competitor data.
@@ -480,7 +486,7 @@ class PopularityEstimator:
         then placed on that storefront's own scale (store_shift).
 
         Returns:
-            Estimated popularity (1-100), or None if no data.
+            Estimated popularity (POPULARITY_FLOOR to 100), or None if no data.
         """
         components = self.signal_components(competitors, keyword, country)
         if components is None:
@@ -490,7 +496,7 @@ class PopularityEstimator:
             for name, weight in self.V2_WEIGHTS.items()
             if name != "intercept"
         ) + store_shift(country)
-        return round(max(1, min(100, raw)))
+        return round(max(POPULARITY_FLOOR, min(100, raw)))
 
     def signal_components(self, competitors: list[dict], keyword: str, country: str) -> dict | None:
         """Observable signal components feeding estimate() - and the ONLY

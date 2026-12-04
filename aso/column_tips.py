@@ -90,9 +90,9 @@ COLUMN_TIPS = {
 }
 
 
-# The hover of an empty popularity whose keyword the App Store completes
-# nothing for (aso/suggestions.py): nobody searches it, so it has none.
-UNSEARCHED_TIP = "The App Store suggests nothing for this as people type it."
+# The first line of the popularity popover of a keyword the App Store's
+# suggestions mark as gibberish (aso/suggestions.py completion).
+UNSEARCHED_TIP = "Lowest popularity: the App Store never suggests this as people type it."
 
 
 def column_tip(column: str, subject: str = "new_app") -> str:

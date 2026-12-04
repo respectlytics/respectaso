@@ -35,6 +35,7 @@ pass on macOS, where every worker imports the settings afresh.
 import os
 import socket
 import tempfile
+import threading
 import traceback
 from pathlib import Path
 
@@ -129,12 +130,17 @@ def remove_guard():
     _originals.clear()
 
 
+# Seconds a passing test waits for the threads it started to finish.
+THREAD_GRACE = 10
+
+
 class RefusalsFailTheTest:
     """Result mixin: a test that was refused fails, even when the service it
     called caught the error and carried on."""
 
     def startTest(self, test):
         _current_test[0] = test.id()
+        self._threads_before = set(threading.enumerate())
         # Each test starts with an empty App Store queue: a test that fakes
         # the sleep leaves the shared gate's slots minutes ahead, which the
         # next test would otherwise wait out (aso/throttle.py AppleGate).
@@ -144,6 +150,11 @@ class RefusalsFailTheTest:
         super().startTest(test)
 
     def addSuccess(self, test):
+        # A thread the test started (an import, a sync) finishes inside it: one
+        # that outlived its test reached the network while a later test was the
+        # current one, and failed that innocent test instead (CI, 2026-12-04).
+        for thread in set(threading.enumerate()) - getattr(self, "_threads_before", set()):
+            thread.join(timeout=THREAD_GRACE)
         hosts = sorted({host for test_id, host in _refused if test_id == test.id()})
         if not hosts:
             return super().addSuccess(test)

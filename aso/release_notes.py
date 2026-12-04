@@ -38,7 +38,17 @@ _LAST_SEEN_FILENAME = "whats_new_last_seen.txt"
 
 
 # Newest first. See the module docstring for the schema and rules.
-RELEASES = [{'version': '3.3.0',
+RELEASES = [{'version': '3.3.1',
+  'date': '2026-12-04',
+  'title': 'Improved keyword popularity',
+  'kind': 'patch',
+  'sections': [
+      {'heading': 'Improved',
+       'items': [
+           'Improved keyword popularity calculations.',
+       ]},
+  ]},
+ {'version': '3.3.0',
   'date': '2026-12-04',
   'title': 'Popularity that fits every country',
   'kind': 'feature',

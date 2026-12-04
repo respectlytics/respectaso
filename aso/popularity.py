@@ -25,8 +25,9 @@ Rules enforced here (and guarded by aso_pro/tests/test_scoring_consistency.py):
     materializes the cache rows in one pass.
   * A keyword the App Store's search suggestions do not complete
     (aso/suggestions.py, asked once a day beside the day's search and kept
-    on its KeywordDayRead) has no estimate: nobody searches it, like
-    "dkjhdfkdf". Apple's own value for a listed term still wins.
+    on its KeywordDayRead) as gibberish, like "dkjhdfkdf", gets the lowest
+    popularity (services.POPULARITY_FLOOR). Apple's own value for a listed
+    term still wins.
   * When the Apple source is active but a keyword has no Apple value
     (absent from the dataset = not among its category's top 500 terms,
     or the country has no dataset), the internal estimate is used with
@@ -57,7 +58,7 @@ class PopularityResolution(NamedTuple):
     is_fallback: bool       # True iff apple selected but this term had no data
     genre_hint: str = ""    # Apple genre bucket inferred from competitors
     absent_ceiling: int | None = None  # cap applied on fallback (None = uncapped)
-    unsearched: bool = False  # no popularity because the App Store's suggestions do not complete the term
+    unsearched: bool = False  # the lowest popularity because the App Store's suggestions mark the term as gibberish
 
 
 def reported_by_apple(resolution) -> bool:
@@ -146,10 +147,13 @@ _TODAYS_READ = object()
 
 
 def guarded_estimate(internal, completed):
-    """The estimate as a keyword's suggestions leave it: none when the App
-    Store completes nothing for the keyword (``completed`` False), as it is
-    otherwise (True, or None: not asked or not told)."""
-    return None if completed is False else internal
+    """The estimate as a keyword's suggestions leave it: the lowest
+    popularity (services.POPULARITY_FLOOR) when they mark it as gibberish
+    (``completed`` False, suggestions.completion), as it is otherwise (True,
+    or None: not asked or not told). No estimate stays no estimate."""
+    from .services import POPULARITY_FLOOR
+
+    return POPULARITY_FLOOR if completed is False and internal is not None else internal
 
 
 def todays_completion(keyword, country):
@@ -196,7 +200,7 @@ def resolve_popularity(competitors, keyword, country, apple_lookup=None, complet
         if completed is _TODAYS_READ:
             completed = todays_completion(keyword, country)
         internal = guarded_estimate(internal, completed)
-        guarded = internal is None
+        guarded = completed is False
     apple = _apple_value(keyword, country, apple_lookup)
     source_setting = get_popularity_source()
     genre_hint = infer_genre(competitors) or ""
@@ -215,7 +219,7 @@ def resolve_popularity(competitors, keyword, country, apple_lookup=None, complet
         is_fallback=is_fallback,
         genre_hint=genre_hint,
         absent_ceiling=ceiling,
-        unsearched=guarded and effective is None,
+        unsearched=guarded and effective is not None and effective == internal,
     )
 
 
@@ -255,7 +259,7 @@ def resolution_from_stored(internal, apple, country, genre="", completed=None) -
         is_fallback=is_fallback,
         genre_hint=genre or "",
         absent_ceiling=ceiling,
-        unsearched=completed is False and effective is None,
+        unsearched=completed is False and internal is not None and effective == internal,
     )
 
 
@@ -264,7 +268,7 @@ def popularity_fields(resolution: PopularityResolution) -> dict:
 
     Spread into any payload whose "popularity" key carries the effective
     value, so every renderer receives both sources plus provenance, and
-    whether the keyword is one nobody searches.
+    whether the keyword has the lowest popularity because it reads as gibberish.
     popularity_cap/popularity_genre feed the badge popover's per-row
     explanation on fallback rows (the cap applied and the display label
     of the category it came from); both are empty on non-fallback rows.
@@ -273,8 +277,8 @@ def popularity_fields(resolution: PopularityResolution) -> dict:
     from .column_tips import UNSEARCHED_TIP
 
     return {
-        # A keyword nobody searches: every popularity cell shows N/A with this
-        # on hover (popularity-display.js), whatever number the row carries.
+        # A keyword the App Store's suggestions mark as gibberish: its lowest
+        # popularity shows with this on hover (popularity-display.js).
         "popularity_unsearched_tip": UNSEARCHED_TIP if resolution.unsearched else "",
         "popularity_internal": resolution.internal,
         "popularity_apple": resolution.apple,
@@ -699,7 +703,11 @@ def recompute_all_classifications():
 # v4: the same weights, placed on each storefront's own scale (services.store_shift),
 # and a keyword the App Store completes nothing for keeps no estimate
 # (STORE_SCALE_POPULARITY_PLAN.md, the fifth and sixth studies).
-ESTIMATOR_VERSION = 4
+# v5: the estimate never goes below services.POPULARITY_FLOOR, a keyword the
+# suggestions mark as gibberish gets exactly it instead of none, and a phrase
+# they do not complete passes when each word is known (section 11); 3.3.0's
+# answers are asked again under that rule (forget_old_completions).
+ESTIMATOR_VERSION = 5
 
 # Bumped when the classification RULE changes, which is separate from the
 # estimator's weights: same popularity, different label. v2 taught
@@ -845,9 +853,9 @@ def repair_stored_completions(*, pause: float | None = None) -> dict:
     """Ask once per keyword and storefront whether the App Store completes
     the keywords stored before the guard existed (Search History and Country
     Opportunity Finder rows with ``completed`` empty, and today's stored reads,
-    which a search later today reuses), and empty the estimate of every row of
-    a keyword it does not complete, so history reads as a new search would
-    (repair stored data at once).
+    which a search later today reuses), and give every row of a keyword they
+    mark as gibberish the lowest popularity, so history reads as a new search
+    would (repair stored data at once).
 
     Resumable: only rows still empty are asked, and a storefront without a
     verified id answers at once without asking Apple. Returns {"asked",
@@ -859,6 +867,7 @@ def repair_stored_completions(*, pause: float | None = None) -> dict:
     from . import countries, suggestions
     from .day_reads import stored_today_unanswered
     from .models import KeywordDayRead, OpportunityScanResult, SearchResult
+    from .services import POPULARITY_FLOOR
 
     pause = REPAIR_PAUSE if pause is None else pause
     stats = {"asked": 0, "not_completed": 0, "failed": 0}
@@ -882,10 +891,12 @@ def repair_stored_completions(*, pause: float | None = None) -> dict:
         if answer is None:
             stats["failed"] += 1
         else:
-            update = {"completed": answer} if answer else {"completed": False, "popularity_score": None}
             for model, ids in ((SearchResult, result_ids), (OpportunityScanResult, scan_ids)):
                 for start in range(0, len(ids), 500):
-                    model.objects.filter(pk__in=ids[start:start + 500]).update(**update)
+                    chunk = model.objects.filter(pk__in=ids[start:start + 500])
+                    chunk.update(completed=answer)
+                    if not answer:
+                        chunk.filter(popularity_score__isnull=False).update(popularity_score=POPULARITY_FLOOR)
             for start in range(0, len(read_ids), 500):
                 KeywordDayRead.objects.filter(pk__in=read_ids[start:start + 500]).update(completed=answer)
             stats["not_completed"] += answer is False
@@ -959,8 +970,8 @@ def recalculate_stored_popularity() -> dict:
 
     Uses each row's own frozen competitors_data snapshot and storefront, so
     history stays true to what was observed at the time - only the
-    estimation FUNCTION changes. A row whose keyword the App Store did not
-    complete (``completed`` False) keeps no estimate. Covers Search History rows and Country
+    estimation FUNCTION changes. A row whose keyword the App Store's
+    suggestions mark as gibberish (``completed`` False) gets the lowest popularity. Covers Search History rows and Country
     Opportunity Finder rows, which store the estimate the same way. Also
     stores the inferred genre bucket (feeds the genre-aware fallback cap)
     and recomputes classifications.
@@ -1047,6 +1058,22 @@ def maybe_upgrade_classification_version() -> None:
     )
 
 
+def forget_old_completions() -> None:
+    """Empty the suggestions' answers 3.3.0 stored (its rule marked real but
+    rare phrases such as "football parlay"), so the recompute gives every row
+    its estimate again and maybe_repair_completions asks once more under
+    today's rule (suggestions.completion). Today's reads are emptied too: a
+    search later today reuses them."""
+    from .apple_ads import storage as apple_storage
+    from .day_reads import _today
+    from .models import KeywordDayRead, OpportunityScanResult, SearchResult
+
+    SearchResult.objects.filter(completed__isnull=False).update(completed=None)
+    OpportunityScanResult.objects.filter(completed__isnull=False).update(completed=None)
+    KeywordDayRead.objects.filter(day=_today(), completed__isnull=False).update(completed=None)
+    apple_storage.save_apple_settings(apple_ads={"completions_repaired": False})
+
+
 def maybe_upgrade_estimator_version() -> None:
     """Run the one-time history recompute when the estimator version bumps.
 
@@ -1060,6 +1087,8 @@ def maybe_upgrade_estimator_version() -> None:
     if int(block.get("est_version") or 1) >= ESTIMATOR_VERSION:
         return
     try:
+        if int(block.get("est_version") or 1) < 5:
+            forget_old_completions()
         stats = recalculate_stored_popularity()
         logger.info("Estimator upgraded to v%d: %s", ESTIMATOR_VERSION, stats)
     except Exception as e:  # noqa: BLE001 (never block the app's start; retried at the next start)

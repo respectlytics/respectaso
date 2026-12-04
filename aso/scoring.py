@@ -1215,8 +1215,8 @@ def get_targeting_advice(popularity, difficulty, country=None, app=None, app_ran
 
     The single source of truth for the badge; the label comes from
     classify_keyword() for the same app, and the description is composed for
-    this row (targeting_description). No popularity (a keyword nobody
-    searches, or one without results) counts as none, exactly as the stored
+    this row (targeting_description). No popularity (a keyword
+    without results) counts as none, exactly as the stored
     classification and the Insight filter count it: Low Volume.
     """
     popularity = popularity or 0

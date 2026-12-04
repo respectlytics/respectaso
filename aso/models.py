@@ -171,8 +171,8 @@ class SearchResult(models.Model):
         blank=True,
         help_text=(
             "Whether the App Store's search suggestions completed the keyword "
-            "(aso/suggestions.py); False means nobody searches it and the "
-            "estimate is empty; null when it was not asked or could not be told."
+            "(aso/suggestions.py); False marks gibberish, which gets the lowest "
+            "popularity; null when it was not asked or could not be told."
         ),
     )
     difficulty_score = models.IntegerField(
@@ -423,8 +423,8 @@ class KeywordDayRead(models.Model):
         blank=True,
         help_text=(
             "Whether the App Store's search suggestions completed the keyword "
-            "(aso/suggestions.py); False means nobody searches it and the "
-            "estimate is empty; null when it was not asked or could not be told."
+            "(aso/suggestions.py); False marks gibberish, which gets the lowest "
+            "popularity; null when it was not asked or could not be told."
         ),
     )
     fetched_at = models.DateTimeField(help_text="When Apple answered.")

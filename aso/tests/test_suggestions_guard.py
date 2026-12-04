@@ -24,7 +24,7 @@ from aso.popularity import (
     repair_stored_completions,
     resolve_popularity,
 )
-from aso.services import PopularityEstimator, store_shift
+from aso.services import POPULARITY_FLOOR, PopularityEstimator, store_shift
 
 from .helpers import ranked_search
 
@@ -157,12 +157,12 @@ class DayReadKeepsTheAnswerTest(TestCase):
 
 
 class ResolutionTest(TestCase):
-    def test_no_completion_means_no_estimate(self):
-        self.assertIsNotNone(resolve_popularity(apps(), "habit app", "us", completed=None).internal)
-        self.assertIsNotNone(resolve_popularity(apps(), "habit app", "us", completed=True).internal)
+    def test_gibberish_gets_the_lowest_popularity(self):
+        self.assertGreater(resolve_popularity(apps(), "habit app", "us", completed=None).internal, POPULARITY_FLOOR)
+        self.assertGreater(resolve_popularity(apps(), "habit app", "us", completed=True).internal, POPULARITY_FLOOR)
         pop = resolve_popularity(apps(), "habit app", "us", completed=False)
-        self.assertIsNone(pop.internal)
-        self.assertIsNone(pop.effective)
+        self.assertEqual((pop.internal, pop.effective), (POPULARITY_FLOOR, POPULARITY_FLOOR))
+        self.assertIsNone(resolve_popularity([], "habit app", "us", completed=False).internal)
 
     def test_every_result_says_when_nobody_searches_the_keyword(self):
         from aso.column_tips import UNSEARCHED_TIP
@@ -182,14 +182,15 @@ class ResolutionTest(TestCase):
         itunes.search_ranked.return_value = ranked_search(apps())
         with mock.patch("aso.day_reads.completion", return_value=False):
             day_reads.get_or_fetch("habit app", "us", itunes_service=itunes)
-        self.assertIsNone(resolve_popularity(apps(), "habit app", "us").internal)
-        self.assertIsNotNone(resolve_popularity(apps(), "habit app", "gb").internal)
+        self.assertEqual(resolve_popularity(apps(), "habit app", "us").internal, POPULARITY_FLOOR)
+        self.assertGreater(resolve_popularity(apps(), "habit app", "gb").internal, POPULARITY_FLOOR)
 
     def test_apples_own_value_wins(self):
         with mock.patch("aso.popularity.get_popularity_source", return_value=SOURCE_APPLE), \
                 mock.patch("aso.popularity._apple_value", return_value=61):
             pop = resolve_popularity(apps(), "habit app", "us", completed=False)
-        self.assertEqual((pop.effective, pop.internal), (61, None))
+        self.assertEqual((pop.effective, pop.internal), (61, POPULARITY_FLOOR))
+        self.assertFalse(pop.unsearched)
 
 
 class StoredRowsTest(TestCase):
@@ -204,33 +205,34 @@ class StoredRowsTest(TestCase):
             scan=scan, country="us", order_index=0, keyword_text="dkjhdfkdf", popularity_score=30,
             competitors_data=apps())
 
-    def test_a_recompute_keeps_a_keyword_nobody_searches_empty(self):
+    def test_a_recompute_keeps_gibberish_at_the_lowest_popularity(self):
         SearchResult.objects.filter(pk=self.row.pk).update(completed=False, popularity_score=None)
         recalculate_stored_popularity()
-        self.assertIsNone(SearchResult.objects.get(pk=self.row.pk).popularity_score)
+        self.assertEqual(SearchResult.objects.get(pk=self.row.pk).popularity_score, POPULARITY_FLOOR)
 
     def test_a_stored_row_says_when_nobody_searches_its_keyword(self):
         self.assertFalse(SearchResult.objects.get(pk=self.row.pk).popularity_resolution().unsearched)
-        SearchResult.objects.filter(pk=self.row.pk).update(completed=False, popularity_score=None)
-        OpportunityScanResult.objects.filter(pk=self.scan_row.pk).update(completed=False, popularity_score=None)
+        SearchResult.objects.filter(pk=self.row.pk).update(completed=False, popularity_score=POPULARITY_FLOOR)
+        OpportunityScanResult.objects.filter(pk=self.scan_row.pk).update(completed=False, popularity_score=POPULARITY_FLOOR)
+        self.assertEqual(SearchResult.objects.get(pk=self.row.pk).popularity_resolution().effective, POPULARITY_FLOOR)
         self.assertTrue(SearchResult.objects.get(pk=self.row.pk).popularity_resolution().unsearched)
         self.assertTrue(OpportunityScanResult.objects.get(pk=self.scan_row.pk).popularity_resolution().unsearched)
 
-    def test_a_keyword_nobody_searches_is_low_volume_in_the_badge_and_the_filter(self):
-        SearchResult.objects.filter(pk=self.row.pk).update(completed=False, popularity_score=None)
+    def test_gibberish_is_low_volume_in_the_badge_and_the_filter(self):
+        SearchResult.objects.filter(pk=self.row.pk).update(completed=False, popularity_score=POPULARITY_FLOOR)
         row = SearchResult.objects.get(pk=self.row.pk)
         row.save()
         self.assertEqual(row.targeting_advice[1], "Low Volume")
         self.assertEqual(row.classification, "Low Volume")
 
-    def test_the_repair_asks_once_per_keyword_and_empties_every_row(self):
+    def test_the_repair_asks_once_per_keyword_and_lowers_every_row(self):
         with mock.patch("aso.suggestions.completion", return_value=False) as asked:
             stats = repair_stored_completions(pause=0)
         self.assertEqual(asked.call_count, 1)
         self.assertEqual(stats, {"asked": 1, "not_completed": 1, "failed": 0})
         for model, pk in ((SearchResult, self.row.pk), (OpportunityScanResult, self.scan_row.pk)):
             row = model.objects.get(pk=pk)
-            self.assertEqual((row.completed, row.popularity_score), (False, None))
+            self.assertEqual((row.completed, row.popularity_score), (False, POPULARITY_FLOOR))
 
     def test_the_repair_answers_todays_stored_reads_once_and_leaves_older_days(self):
         import datetime
@@ -266,14 +268,92 @@ class StoredRowsTest(TestCase):
         self.assertIs(SearchResult.objects.get(pk=self.row.pk).completed, True)
 
 
-class UnsearchedCellTest(SimpleTestCase):
-    def test_the_cell_says_why_on_hover_and_focus(self):
-        from aso.column_tips import UNSEARCHED_TIP
-        from aso.templatetags.aso_tags import unsearched_cell
-
-        html = unsearched_cell()
+class UnsearchedCellTest(TestCase):
+    def test_the_cell_shows_the_number_and_its_popover_says_why_first(self):
         from django.utils.html import escape
 
-        self.assertIn(f'data-tip="{escape(UNSEARCHED_TIP)}"', html)
-        self.assertIn('tabindex="0"', html)
+        from aso.column_tips import UNSEARCHED_TIP
+        from aso.templatetags.aso_tags import popularity_cell
+
+        keyword = Keyword.objects.create(keyword="dkjhdfkdf")
+        row = SearchResult.objects.create(
+            keyword=keyword, country="us", popularity_score=POPULARITY_FLOOR, difficulty_score=20,
+            difficulty_breakdown={}, competitors_data=apps(), completed=False)
+        html = popularity_cell(row)
+        self.assertIn(f">{POPULARITY_FLOOR}<", html)
+        self.assertIn(escape(UNSEARCHED_TIP), html)
+        self.assertNotIn("N/A", html)
         self.assertLessEqual(len(UNSEARCHED_TIP), 75)
+        SearchResult.objects.filter(pk=row.pk).update(completed=True)
+        self.assertNotIn(escape(UNSEARCHED_TIP), popularity_cell(SearchResult.objects.get(pk=row.pk)))
+
+
+class WordRuleTest(AskingApple, SimpleTestCase):
+    """A phrase the suggestions do not complete passes when each word is known
+    (plan section 11, measured 2026-12-04)."""
+
+    def setUp(self):
+        super().setUp()
+        suggestions._known.clear()
+        self.addCleanup(suggestions._known.clear)
+        self.hints = {
+            "football parlay": [], "football": ["football", "football manager"], "parlay": ["parlay builder"],
+            "kupos melt": [], "kupos": ["kuponsuz"], "melt": ["melt"],
+            "lumi yoga": [], "lumi": ["lumiviewer"], "yoga": ["yoga for beginners"],
+            "dkjhdfkdf": [], "a": ["amazon"],
+        }
+
+    def ask(self, phrase):
+        with mock.patch("aso.suggestions.fetch_suggestions", side_effect=lambda p, sf: self.hints.get(p)):
+            return suggestions.completion(phrase, "us")
+
+    def test_a_real_phrase_of_known_words_passes(self):
+        self.assertIs(self.ask("football parlay"), True)
+
+    def test_a_word_known_only_as_part_of_a_name_does_not(self):
+        self.assertIs(self.ask("lumi yoga"), False)
+        self.assertIs(self.ask("kupos melt"), False)
+
+    def test_one_unknown_word_is_gibberish(self):
+        self.assertIs(self.ask("dkjhdfkdf"), False)
+
+    def test_a_failed_word_call_tells_nothing(self):
+        self.hints.pop("parlay")
+        self.assertIsNone(self.ask("football parlay"))
+
+
+class FloorTest(SimpleTestCase):
+    def test_no_estimate_goes_below_apples_lowest(self):
+        from aso.services import PopularityEstimator
+
+        with mock.patch.object(PopularityEstimator, "signal_components",
+                               return_value={name: -100 for name in PopularityEstimator.V2_WEIGHTS}):
+            self.assertEqual(PopularityEstimator().estimate(apps(), "x", "us"), POPULARITY_FLOOR)
+
+    def test_the_lowest_popularity_is_low_volume_in_every_country(self):
+        from aso.scoring import has_real_demand
+
+        for code, _ in countries.choices():
+            self.assertFalse(has_real_demand(POPULARITY_FLOOR, code), code)
+
+
+class UpgradeFrom330Test(TestCase):
+    def test_3_3_0_answers_are_asked_again_and_their_rows_get_an_estimate(self):
+        from aso.popularity import forget_old_completions
+
+        keyword = Keyword.objects.create(keyword="football parlay")
+        row = SearchResult.objects.create(
+            keyword=keyword, country="us", popularity_score=None, difficulty_score=20,
+            difficulty_breakdown={}, competitors_data=apps(), completed=False)
+        storage.save_apple_settings(apple_ads={"completions_repaired": True, "est_version": 4})
+        forget_old_completions()
+        recalculate_stored_popularity()
+        row.refresh_from_db()
+        self.assertIsNone(row.completed)
+        self.assertGreater(row.popularity_score, POPULARITY_FLOOR)
+        self.assertFalse(storage.load_apple_settings()["apple_ads"]["completions_repaired"])
+        with mock.patch("aso.suggestions.completion", return_value=True):
+            repair_stored_completions(pause=0)
+        row.refresh_from_db()
+        self.assertIs(row.completed, True)
+        self.assertGreater(row.popularity_score, POPULARITY_FLOOR)

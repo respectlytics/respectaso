@@ -201,18 +201,18 @@
             || (tip.badge === BADGES.est && active === 'internal');
     }
 
-    // A keyword nobody searches has no popularity: N/A, with the reason on
-    // hover and focus (the server's popularity_unsearched_tip).
-    function unsearchedCell(row) {
-        var why = String(row.popularity_unsearched_tip).replace(/&/g, '&amp;').replace(/"/g, '&quot;')
-            .replace(/</g, '&lt;').replace(/>/g, '&gt;');
-        return '<span class="text-sm text-slate-400" data-tip="' + why + '" tabindex="0" aria-label="N/A. '
-            + why + '">N/A</span>';
+    // A keyword the App Store's suggestions mark as gibberish shows its lowest
+    // popularity, and the popover says why first (the server's
+    // popularity_unsearched_tip; _popularity_badge's ``reason`` in the twin).
+    function withReason(tip, row) {
+        if (row.popularity_unsearched_tip) {
+            tip.paragraphs = [String(row.popularity_unsearched_tip)].concat(tip.paragraphs);
+        }
+        return tip;
     }
 
     function formatPopularityCell(row, extraHtml, idx, total) {
-        if (row.popularity_unsearched_tip) { return unsearchedCell(row); }
-        var tip = resolveTip(row);
+        var tip = withReason(resolveTip(row), row);
         var number = '<span class="text-sm font-semibold text-purple-400' + (isPlain(tip) ? ' cursor-help' : '') + '">'
             + esc(row.popularity) + '</span>';
         return '<div class="leading-tight inline-block text-center">'
@@ -231,8 +231,7 @@
      * tab's chip styling.
      */
     function formatPopularityChipCell(row, chipHtml) {
-        if (row.popularity_unsearched_tip) { return unsearchedCell(row); }
-        var tip = resolveTip(row);
+        var tip = withReason(resolveTip(row), row);
         return '<div class="leading-tight inline-block text-center">'
             + '<span class="inline-flex items-center justify-center gap-1">'
             + (isPlain(tip) ? badgeHtml(tip, 0, 0, '<span class="cursor-help">' + chipHtml + '</span>')
