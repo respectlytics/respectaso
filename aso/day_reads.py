@@ -62,7 +62,7 @@ from .throttle import apple_gate
 logger = logging.getLogger(__name__)
 
 __all__ = ["Pacer", "ReadAhead", "forget_terms_not_tracked", "forget_untracked", "get_or_fetch", "normalize_term",
-           "rank_of", "store", "stored_today", "tidy"]
+           "rank_of", "store", "stored_today", "stored_today_unanswered", "tidy"]
 
 
 def _today():
@@ -77,6 +77,12 @@ def stored_today(term, country):
     """Today's read of a keyword in a storefront, or None. Never asks Apple."""
     key_term, key_country = _key(term, country)
     return KeywordDayRead.objects.filter(term=key_term, country=key_country, day=_today()).first()
+
+
+def stored_today_unanswered():
+    """Today's reads stored without the suggestions' answer (made before the
+    guard existed), which a search later today would reuse as they are."""
+    return KeywordDayRead.objects.filter(day=_today(), completed__isnull=True)
 
 
 def _search(itunes_service, term, country):

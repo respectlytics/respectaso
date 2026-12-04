@@ -232,6 +232,21 @@ class StoredRowsTest(TestCase):
             row = model.objects.get(pk=pk)
             self.assertEqual((row.completed, row.popularity_score), (False, None))
 
+    def test_the_repair_answers_todays_stored_reads_once_and_leaves_older_days(self):
+        import datetime
+
+        day_reads.store("dkjhdfkdf", "us", ranked_search(apps()))   # shares the call with the rows
+        day_reads.store("zzqxv", "gb", ranked_search(apps()))       # only in today's reads
+        old = day_reads.store("older", "us", ranked_search(apps()))
+        KeywordDayRead.objects.filter(pk=old.pk).update(day=old.day - datetime.timedelta(days=1))
+        with mock.patch("aso.suggestions.completion", return_value=False) as asked:
+            stats = repair_stored_completions(pause=0)
+        self.assertEqual(sorted(c.args for c in asked.call_args_list), [("dkjhdfkdf", "us"), ("zzqxv", "gb")])
+        self.assertEqual(stats["not_completed"], 2)
+        self.assertIs(day_reads.stored_today("dkjhdfkdf", "us").completed, False)
+        self.assertIs(day_reads.stored_today("zzqxv", "gb").completed, False)
+        self.assertIsNone(KeywordDayRead.objects.get(pk=old.pk).completed)
+
     def test_a_completed_keyword_keeps_its_estimate(self):
         with mock.patch("aso.suggestions.completion", return_value=True):
             repair_stored_completions(pause=0)

@@ -844,9 +844,10 @@ REPAIR_PAUSE = 1.0
 def repair_stored_completions(*, pause: float | None = None) -> dict:
     """Ask once per keyword and storefront whether the App Store completes
     the keywords stored before the guard existed (Search History and Country
-    Opportunity Finder rows with ``completed`` empty), and empty the estimate
-    of every row of a keyword it does not complete, so history reads as a
-    new search would (repair stored data at once).
+    Opportunity Finder rows with ``completed`` empty, and today's stored reads,
+    which a search later today reuses), and empty the estimate of every row of
+    a keyword it does not complete, so history reads as a new search would
+    (repair stored data at once).
 
     Resumable: only rows still empty are asked, and a storefront without a
     verified id answers at once without asking Apple. Returns {"asked",
@@ -856,20 +857,23 @@ def repair_stored_completions(*, pause: float | None = None) -> dict:
     import time
 
     from . import countries, suggestions
-    from .models import OpportunityScanResult, SearchResult
+    from .day_reads import stored_today_unanswered
+    from .models import KeywordDayRead, OpportunityScanResult, SearchResult
 
     pause = REPAIR_PAUSE if pause is None else pause
     stats = {"asked": 0, "not_completed": 0, "failed": 0}
-    # (term, storefront) -> ([SearchResult ids], [OpportunityScanResult ids]): rows are
-    # updated by id, so a keyword stored in another case or spacing is never missed.
-    pairs: dict[tuple[str, str], tuple[list, list]] = {}
+    # (term, storefront) -> ([SearchResult ids], [OpportunityScanResult ids], [KeywordDayRead ids]):
+    # rows are updated by id, so a keyword stored in another case or spacing is never missed.
+    pairs: dict[tuple[str, str], tuple[list, list, list]] = {}
     for pk, keyword, country in SearchResult.objects.filter(completed__isnull=True).values_list(
             "pk", "keyword__keyword", "country"):
-        pairs.setdefault((normalize_term(keyword), country), ([], []))[0].append(pk)
+        pairs.setdefault((normalize_term(keyword), country), ([], [], []))[0].append(pk)
     for pk, keyword, country in OpportunityScanResult.objects.filter(completed__isnull=True).values_list(
             "pk", "keyword_text", "country"):
-        pairs.setdefault((normalize_term(keyword), country), ([], []))[1].append(pk)
-    for (term, country), (result_ids, scan_ids) in pairs.items():
+        pairs.setdefault((normalize_term(keyword), country), ([], [], []))[1].append(pk)
+    for pk, term, country in stored_today_unanswered().values_list("pk", "term", "country"):
+        pairs.setdefault((normalize_term(term), country), ([], [], []))[2].append(pk)
+    for (term, country), (result_ids, scan_ids, read_ids) in pairs.items():
         entry = countries.get(country)
         if not entry or not entry.storefront:
             continue
@@ -882,6 +886,8 @@ def repair_stored_completions(*, pause: float | None = None) -> dict:
             for model, ids in ((SearchResult, result_ids), (OpportunityScanResult, scan_ids)):
                 for start in range(0, len(ids), 500):
                     model.objects.filter(pk__in=ids[start:start + 500]).update(**update)
+            for start in range(0, len(read_ids), 500):
+                KeywordDayRead.objects.filter(pk__in=read_ids[start:start + 500]).update(completed=answer)
             stats["not_completed"] += answer is False
         time.sleep(pause)
     return stats
