@@ -145,31 +145,26 @@
         };
     }
 
+    // Text into markup: the copy carries keyword, genre and app names.
+    function html(value) {
+        var div = document.createElement('div');
+        div.textContent = value == null ? '' : String(value);
+        return div.innerHTML;
+    }
+
     /**
-     * Source badge with its hover popover. `idx`/`total` flip the popover
-     * below for top-half rows (avoids clipping against the table header)
-     * and above otherwise - same rule as formatDownloadCell.
+     * Source badge with its tooltip (static/js/tooltip.js draws it, whole
+     * and inside the window, wherever the row sits in its table).
      */
-    function badgeHtml(tip, idx, total, triggerHtml) {
-        var showBelow = total > 0 && idx < total / 2;
-        var pos = showBelow ? 'top-full mt-2' : 'bottom-full mb-2';
-        return '<span class="group/pop relative inline-flex">'
+    function badgeHtml(tip, triggerHtml) {
+        return '<span class="inline-flex" data-tip-rich>'
             + (triggerHtml || ('<span class="text-2xs font-semibold rounded px-0.5 py-px '
                 + tip.badge.cls + ' cursor-help">' + tip.badge.label + '</span>'))
-            + '<div class="hidden group-hover/pop:block absolute z-20 ' + pos
-            + ' left-1/2 -translate-x-1/2 w-64 bg-slate-800 border border-white/10 rounded-lg p-3 '
-            + 'shadow-xl text-left font-normal whitespace-normal">'
-            + '<p class="text-xs text-slate-400 mb-1.5 font-medium">'
-            + tip.heading + '</p>'
-            + tip.paragraphs.map(function (p, i) {
-                return '<p class="text-2xs leading-relaxed text-slate-300'
-                    + (i ? ' mt-1.5' : '') + '">' + p + '</p>';
-            }).join('')
-            + (tip.note
-                ? '<p class="text-2xs leading-relaxed text-slate-400 mt-2 pt-1.5 border-t border-white/5">'
-                    + tip.note + '</p>'
-                : '')
-            + '</div></span>';
+            + '<template data-tip-body>'
+            + '<p class="tip-title">' + html(tip.heading) + '</p>'
+            + tip.paragraphs.map(function (p) { return '<p>' + html(p) + '</p>'; }).join('')
+            + (tip.note ? '<p class="tip-note">' + html(tip.note) + '</p>' : '')
+            + '</template></span>';
     }
 
     // Minimum Apple week-over-week popularity move that renders a trend
@@ -188,9 +183,7 @@
 
     /**
      * Standard centered popularity cell: effective value + source badge
-     * with its explanatory popover. `extraHtml` appends inline content.
-     * Pass `idx`/`total` (0-based row index, row count) so the popover
-     * flips away from the nearest table edge.
+     * with its explanatory tooltip. `extraHtml` appends inline content.
      */
     // A row from the source the column header names needs no badge: the
     // number itself opens the popover (KEYWORDS_PAGE_PLAN.md M1.5). Only a
@@ -211,14 +204,13 @@
         return tip;
     }
 
-    function formatPopularityCell(row, extraHtml, idx, total) {
+    function formatPopularityCell(row, extraHtml) {
         var tip = withReason(resolveTip(row), row);
         var number = '<span class="text-sm font-semibold text-purple-400' + (isPlain(tip) ? ' cursor-help' : '') + '">'
             + esc(row.popularity) + '</span>';
         return '<div class="leading-tight inline-block text-center">'
             + '<span class="inline-flex items-center justify-center gap-1.5">'
-            + (isPlain(tip) ? badgeHtml(tip, idx || 0, total || 0, number)
-                            : number + badgeHtml(tip, idx || 0, total || 0))
+            + (isPlain(tip) ? badgeHtml(tip, number) : number + badgeHtml(tip))
             + trendHtml(row)
             + (extraHtml || '')
             + '</span>'
@@ -234,8 +226,8 @@
         var tip = withReason(resolveTip(row), row);
         return '<div class="leading-tight inline-block text-center">'
             + '<span class="inline-flex items-center justify-center gap-1">'
-            + (isPlain(tip) ? badgeHtml(tip, 0, 0, '<span class="cursor-help">' + chipHtml + '</span>')
-                            : chipHtml + badgeHtml(tip, 0, 0))
+            + (isPlain(tip) ? badgeHtml(tip, '<span class="cursor-help">' + chipHtml + '</span>')
+                            : chipHtml + badgeHtml(tip))
             + '</span>'
             + '</div>';
     }
@@ -246,7 +238,7 @@
      * panel's "50 / 100" block.
      */
     function formatPopularityBadge(row) {
-        return badgeHtml(resolveTip(row), 0, 0);
+        return badgeHtml(resolveTip(row));
     }
 
     /**
@@ -286,29 +278,6 @@
         return '<span class="text-2xs font-semibold rounded px-0.5 py-px '
             + badge.cls + ' cursor-help" title="Popularity source used in this analysis: '
             + label + '">' + badge.label + '</span>';
-    }
-
-    /**
-     * Keeps the badge popovers of cells drawn inside a scrolling box (a
-     * dialog's list) in view: a popover opens below its badge in the box's
-     * upper half and above it in the lower half, wherever the box is
-     * scrolled to. `idx`/`total` cannot know that for a list taller than
-     * its box.
-     */
-    function keepPopoversIn(box) {
-        if (!box) return;
-        box.addEventListener('mouseover', function (e) {
-            var holder = e.target instanceof Element ? e.target.closest('.group\\/pop') : null;
-            var popover = holder && box.contains(holder) ? holder.querySelector('div') : null;
-            if (!popover) return;
-            var badge = holder.getBoundingClientRect();
-            var area = box.getBoundingClientRect();
-            var below = badge.top + badge.height / 2 < area.top + area.height / 2;
-            popover.classList.toggle('top-full', below);
-            popover.classList.toggle('mt-2', below);
-            popover.classList.toggle('bottom-full', !below);
-            popover.classList.toggle('mb-2', !below);
-        });
     }
 
     /** Compact single-line variant for tickers and tight layouts: "48 ASA". */
@@ -431,7 +400,6 @@
     global.formatPopularityChipCell = formatPopularityChipCell;
     global.formatPopularityBadge = formatPopularityBadge;
     global.formatPopularityCompact = formatPopularityCompact;
-    global.keepPopoversIn = keepPopoversIn;
     global.formatSourceContextAdvisory = formatSourceContextAdvisory;
     global.formatCoverageAdvisory = formatCoverageAdvisory;
 })(window);

@@ -154,9 +154,8 @@
         <div class="detail-card">
             <div class="flex items-center gap-2 mb-2">
                 <h4 class="section-label">Estimated downloads by position</h4>
-                <span class="relative group/dlinfo">
-                    <svg class="w-3.5 h-3.5 text-slate-400 cursor-help" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                    <span class="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 w-72 bg-slate-900 border border-white/10 rounded-lg p-2.5 text-2xs text-slate-300 leading-snug opacity-0 pointer-events-none group-hover/dlinfo:opacity-100 transition-opacity z-50 shadow-lg">A rough range per rank. Real downloads also depend on the app's conversion rate, shown in App Store Connect.</span>
+                <span class="inline-flex" data-tip="A rough range per rank. Real downloads also depend on the app's conversion rate, shown in App Store Connect.">
+                    <svg class="w-3.5 h-3.5 text-slate-400 cursor-help" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                 </span>
             </div>
             <div class="overflow-x-auto">

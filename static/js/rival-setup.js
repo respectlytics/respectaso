@@ -1,8 +1,8 @@
 /**
  * The Rival Tracker setup screen (aso_pro/templates/aso_pro/rival_tracker/setup.html).
  *
- * One screen: the app and its countries, keywords per country, rivals and the
- * weekly summary. Every change is saved as it is made (rival_setup_save_view),
+ * One screen: the app and its countries, keywords per country and rivals.
+ * Every change is saved as it is made (rival_setup_save_view),
  * into a draft until Start following, so leaving the page, switching tabs or
  * starting Suggest keywords never loses a choice; the server checks every rule
  * again (aso_pro/rivals/store.save_setup) and its message is shown as it is.
@@ -81,7 +81,7 @@
             app_id: state.app_id, countries: state.countries, keywords: keywords, rivals: state.rivals,
             subtitle: fieldValue('rival-subtitle', state.subtitle),
             keyword_field: fieldValue('rival-keyword-field', state.keyword_field),
-            keyword_lengths: lengthsValue(), weekly_summary: el('rival-weekly').checked, start: !!start,
+            keyword_lengths: lengthsValue(), start: !!start,
         };
     }
 
@@ -430,12 +430,12 @@
             '<span class="text-slate-400 text-xs block">' + esc(r.difficulty_label) + '</span>';
     }
 
-    function popularityCell(r, i, total) {
+    function popularityCell(r) {
         if (r.popularity == null) return '<span class="text-slate-400 text-xs font-normal">N/A</span>';
-        return formatPopularityCell(r, '', i, total);
+        return formatPopularityCell(r);
     }
 
-    function pickerRow(r, i, total) {
+    function pickerRow(r) {
         var listed = has(state.active, r.keyword.toLowerCase());
         var hint = r.apps.join(', ') + (r.labels.length ? ' · ' + r.labels.join(', ') : '');
         var tag = listed
@@ -451,7 +451,7 @@
                 '</span>' +
                 '<span class="picker-trunc block truncate text-2xs text-slate-400">' + esc(hint) + '</span>' +
             '</span>' +
-            '<span data-col="popularity" class="text-center">' + popularityCell(r, i, total) + '</span>' +
+            '<span data-col="popularity" class="text-center">' + popularityCell(r) + '</span>' +
             '<span data-col="difficulty" class="text-center">' + difficultyCell(r) + '</span>' +
             '</label>';
     }
@@ -481,7 +481,7 @@
                 : '';
             var body = el('history-picker-rows');
             body.innerHTML = rows.length
-                ? rows.map(function (r, i) { return pickerRow(r, i, rows.length); }).join('') + rest
+                ? rows.map(function (r) { return pickerRow(r); }).join('') + rest
                 : pickerEmpty(data);
             el('history-picker-list').scrollTop = 0;
             // The full text on hover, only where it does not fit.
@@ -497,7 +497,6 @@
         });
     }
 
-    if (window.keepPopoversIn) keepPopoversIn(el('history-picker-list'));
     el('rival-open-history').addEventListener('click', function () {
         if (!state.active) return;
         el('history-picker-title').textContent = 'Add from Tracked Keywords: ' + countryName(state.active);
@@ -702,8 +701,6 @@
         el('rival-metadata-note').textContent = 'Filled in from the last ASO Simulator run for ' + state.app_short + '. Check they match the live ones.';
     }
     if (window.setKeywordLengths) setKeywordLengths(state.keyword_lengths);
-    el('rival-weekly').checked = AI && !!state.weekly_summary;
-    el('rival-weekly').addEventListener('change', function () { changed(); });
 
     var countryPicker = CountryPicker.get('rival-countries');
     countryPicker.set(state.countries);

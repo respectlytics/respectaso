@@ -309,7 +309,7 @@
                             {% endif %}
                             <td class="px-3 py-2 text-center text-sm font-semibold" data-sort-value="{{ result.effective_popularity|default:'-1' }}">
                                 {% if result.effective_popularity is not None %}
-                                {% popularity_cell result result.popularity_delta|trend_arrow forloop.counter0 history_results|length %}
+                                {% popularity_cell result result.popularity_delta|trend_arrow %}
                                 {% else %}
                                 <span class="text-slate-400 text-xs font-normal">N/A</span>
                                 {% endif %}
@@ -327,7 +327,7 @@
                                 <span class="text-cyan-300 cursor-help" data-tip="{{ result.opportunity_reach.tip }}">{{ result.opportunity_score }}</span>
                             </td>
                             <td class="px-3 py-2 text-center" data-sort-value="{{ result.effective_download_estimates|download_sort_value }}">
-                                {% download_cell result.effective_download_estimates forloop.counter0 history_results|length %}
+                                {% download_cell result.effective_download_estimates %}
                             </td>
                             <td class="px-3 py-2">
                                 {% with advice=result.targeting_advice %}

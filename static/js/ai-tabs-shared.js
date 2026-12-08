@@ -163,32 +163,26 @@
         return Math.round(n).toString();
     }
 
-    /* Download estimate cell with hover tooltip.
+    /* Download estimate cell with its tooltip (static/js/tooltip.js draws it).
      * Uses per-position data (rank #1 / #5 / #10) — NOT tier averages.
      * Same display across all 3 AI tabs and the Dashboard.
      */
-    function formatDownloadCell(dl, idx, total) {
+    function formatDownloadCell(dl) {
         if (!dl || !dl.positions || dl.positions.length < 10) {
             return '<span class="text-xs text-slate-400">—</span>';
         }
-        var showBelow = idx < total / 2;
-        var posClass = showBelow ? 'top-full mt-2' : 'bottom-full mb-2';
-        if (dl.below_threshold) { return tinyMarketCell(posClass); }
+        if (dl.below_threshold) { return tinyMarketCell(); }
         var p1 = dl.positions[0], p5 = dl.positions[4], p10 = dl.positions[9];
-        // Named group ("group/dl") so the tooltip only shows on cell hover, not
-        // when hovering anywhere on a parent row that also carries a "group" class.
-        return '<div class="group/dl relative inline-block">' +
+        return '<span class="inline-block" data-tip-rich>' +
             '<span class="text-sm text-slate-300 cursor-help border-b border-dotted border-slate-600">' +
             fmt(p1.downloads_low) + '-' + fmt(p1.downloads_high) + '<span class="text-slate-400">/day</span></span>' +
-            '<div class="hidden group-hover/dl:block absolute z-20 ' + posClass + ' left-1/2 -translate-x-1/2 w-48 bg-slate-800 border border-white/10 rounded-lg p-3 shadow-xl text-left">' +
-            '<p class="text-xs text-slate-400 mb-2 font-medium">Est. daily downloads</p>' +
-            '<div class="space-y-1.5">' +
-            '<div class="flex justify-between text-xs"><span class="text-emerald-400">Rank #1</span><span class="text-slate-300">' + fmt(p1.downloads_low) + '-' + fmt(p1.downloads_high) + '</span></div>' +
-            '<div class="flex justify-between text-xs"><span class="text-amber-400">Rank #5</span><span class="text-slate-300">' + fmt(p5.downloads_low) + '-' + fmt(p5.downloads_high) + '</span></div>' +
-            '<div class="flex justify-between text-xs"><span class="text-slate-400">Rank #10</span><span class="text-slate-300">' + fmt(p10.downloads_low) + '-' + fmt(p10.downloads_high) + '</span></div>' +
-            '</div>' +
+            '<template data-tip-body>' +
+            '<p class="tip-title">Est. daily downloads</p>' +
+            '<div class="tip-row"><span class="text-emerald-400">Rank #1</span><span>' + fmt(p1.downloads_low) + '-' + fmt(p1.downloads_high) + '</span></div>' +
+            '<div class="tip-row"><span class="text-amber-400">Rank #5</span><span>' + fmt(p5.downloads_low) + '-' + fmt(p5.downloads_high) + '</span></div>' +
+            '<div class="tip-row"><span class="text-slate-400">Rank #10</span><span>' + fmt(p10.downloads_low) + '-' + fmt(p10.downloads_high) + '</span></div>' +
             derivedMarketNote(dl) +
-            '</div></div>';
+            '</template></span>';
     }
 
     // Twins of _derived_market_note() and _tiny_market_cell() in
@@ -200,35 +194,23 @@
 
     function derivedMarketNote(dl) {
         if (!dl || dl.market_source !== 'derived') { return ''; }
-        return '<p class="text-2xs text-slate-400 leading-snug mt-2 pt-2 border-t border-white/5">' +
-            DERIVED_MARKET_NOTE + '</p>';
+        return '<p class="tip-note">' + DERIVED_MARKET_NOTE + '</p>';
     }
 
-    function tinyMarketCell(posClass) {
-        return '<div class="group/dl relative inline-block">' +
-            '<span class="text-xs text-slate-400 cursor-help border-b border-dotted border-slate-600">' +
-            TINY_MARKET_TEXT + '</span>' +
-            '<div class="hidden group-hover/dl:block absolute z-20 ' + posClass +
-            ' left-1/2 -translate-x-1/2 w-52 bg-slate-800 border border-white/10 rounded-lg p-3 shadow-xl text-left">' +
-            '<p class="text-2xs text-slate-300 leading-snug">' + TINY_MARKET_NOTE + '</p>' +
-            '</div></div>';
+    function tinyMarketCell() {
+        return '<span class="text-xs text-slate-400 cursor-help border-b border-dotted border-slate-600" data-tip="' +
+            escapeHtml(TINY_MARKET_NOTE) + '">' + TINY_MARKET_TEXT + '</span>';
     }
 
-    function formatSourceBadge(source, idx, total) {
+    function formatSourceBadge(source) {
         var tooltip = getSourceTooltip(source);
         var labelText = formatSourceLabel(source);
         var color = getSourceColor(source);
         if (!tooltip) {
             return '<span class="text-xs px-1.5 py-0.5 rounded whitespace-nowrap ' + color + '">' + escapeHtml(labelText) + '</span>';
         }
-        var showBelow = idx < total / 2;
-        var posClass = showBelow ? 'top-full mt-1' : 'bottom-full mb-1';
-        // Named group ("group/src") to avoid triggering on a parent row's "group".
-        return '<div class="group/src relative inline-block">' +
-            '<span class="text-xs px-1.5 py-0.5 rounded cursor-help whitespace-nowrap ' + color + '">' + escapeHtml(labelText) + '</span>' +
-            '<div class="hidden group-hover/src:block absolute z-20 ' + posClass + ' left-0 w-52 bg-slate-800 border border-white/10 rounded-lg p-2 shadow-xl text-left">' +
-            '<p class="text-2xs text-slate-300 leading-snug">' + tooltip + '</p>' +
-            '</div></div>';
+        return '<span class="text-xs px-1.5 py-0.5 rounded cursor-help whitespace-nowrap ' + color + '" data-tip="' +
+            escapeHtml(tooltip) + '">' + escapeHtml(labelText) + '</span>';
     }
 
     // ---- Run status badge (the three AI tabs' "Recent" lists) --------------

@@ -214,6 +214,16 @@
     .menu-item-respectlytics { @apply mt-1 gap-3 border border-indigo-400/20 bg-indigo-500/[0.07] py-2.5 hover:border-indigo-400/30 hover:bg-indigo-500/[0.12]; }
     .menu-item-respectlytics .menu-icon-external { @apply text-indigo-300/70; }
 
+    /* The one tooltip (static/js/tooltip.js, .github/instructions/tooltips.instructions.md):
+       one look for every hover tip in the app. A rich tip's body uses .tip-title
+       for its heading, .tip-row for a label and its value, and .tip-note for a
+       muted closing line. Guarded by aso/tests/test_tooltips.py. */
+    .tip-box { @apply pointer-events-none fixed z-[9999] max-w-[320px] overflow-y-auto rounded-lg border border-white/10 bg-slate-900 px-3 py-2.5 text-left text-2xs font-normal leading-relaxed text-slate-300 shadow-xl transition-opacity duration-150; }
+    .tip-box > * + * { @apply mt-1.5; }
+    .tip-title { @apply text-xs font-medium text-slate-100; }
+    .tip-row { @apply flex justify-between gap-6; }
+    .tip-note { @apply border-t border-white/10 pt-1.5 text-slate-400; }
+
     /* Clickable text (docs/development/PRO_AND_CLICKABLE_TEXT_PLAN.md): every
        text link, text button (.btn-quiet) and section that opens on a click
        shares one colour, so a reader tells at a glance what can be clicked.

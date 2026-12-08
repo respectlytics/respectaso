@@ -229,46 +229,35 @@ def opportunity_subline(subject="new_app"):
 
 
 @register.simple_tag
-def download_cell(estimates, idx=0, total=0):
-    """Render the Est. Downloads cell — rank #1 range with hover tooltip for #1/#5/#10.
+def download_cell(estimates):
+    """Render the Est. Downloads cell — rank #1 range with a tooltip for #1/#5/#10.
 
     Server-side counterpart of formatDownloadCell() in static/js/ai-tabs-shared.js.
     Uses positions[0]/[4]/[9] (NOT tier averages) per
-    scoring-consistency.instructions.md.
-
-    `idx` (0-based row index) and `total` (row count) drive tooltip placement —
-    top-half rows show the tooltip below to avoid clipping against the table
-    header; bottom-half rows show it above. Mirrors the JS module.
+    scoring-consistency.instructions.md. static/js/tooltip.js draws the tooltip.
     """
     if not isinstance(estimates, dict):
         return mark_safe('<span class="text-xs text-slate-400">—</span>')
     positions = estimates.get("positions") or []
     if len(positions) < 10:
         return mark_safe('<span class="text-xs text-slate-400">—</span>')
-    show_below = total > 0 and idx < total / 2
     if estimates.get("below_threshold"):
-        return _tiny_market_cell(show_below)
+        return _tiny_market_cell()
     p1, p5, p10 = positions[0], positions[4], positions[9]
     p1_lo, p1_hi = _fmt_dl(p1.get("downloads_low", 0)), _fmt_dl(p1.get("downloads_high", 0))
     p5_lo, p5_hi = _fmt_dl(p5.get("downloads_low", 0)), _fmt_dl(p5.get("downloads_high", 0))
     p10_lo, p10_hi = _fmt_dl(p10.get("downloads_low", 0)), _fmt_dl(p10.get("downloads_high", 0))
-    pos_class = "top-full mt-2" if show_below else "bottom-full mb-2"
     return mark_safe(
-        # Named group ("group/dl") scopes the hover to THIS cell only. A plain
-        # "group" would also respond to the parent <tr class="... group">, making
-        # the tooltip appear on row-hover instead of cell-hover.
-        '<div class="group/dl relative inline-block">'
+        '<span class="inline-block" data-tip-rich>'
         '<span class="text-sm text-slate-300 cursor-help border-b border-dotted border-slate-600">'
         f'{p1_lo}-{p1_hi}<span class="text-slate-400">/day</span></span>'
-        f'<div class="hidden group-hover/dl:block absolute z-20 {pos_class} left-1/2 -translate-x-1/2 w-48 bg-slate-800 border border-white/10 rounded-lg p-3 shadow-xl text-left">'
-        '<p class="text-xs text-slate-400 mb-2 font-medium">Est. daily downloads</p>'
-        '<div class="space-y-1.5">'
-        f'<div class="flex justify-between text-xs"><span class="text-emerald-400">Rank #1</span><span class="text-slate-300">{p1_lo}-{p1_hi}</span></div>'
-        f'<div class="flex justify-between text-xs"><span class="text-amber-400">Rank #5</span><span class="text-slate-300">{p5_lo}-{p5_hi}</span></div>'
-        f'<div class="flex justify-between text-xs"><span class="text-slate-400">Rank #10</span><span class="text-slate-300">{p10_lo}-{p10_hi}</span></div>'
-        '</div>'
+        '<template data-tip-body>'
+        '<p class="tip-title">Est. daily downloads</p>'
+        f'<div class="tip-row"><span class="text-emerald-400">Rank #1</span><span>{p1_lo}-{p1_hi}</span></div>'
+        f'<div class="tip-row"><span class="text-amber-400">Rank #5</span><span>{p5_lo}-{p5_hi}</span></div>'
+        f'<div class="tip-row"><span class="text-slate-400">Rank #10</span><span>{p10_lo}-{p10_hi}</span></div>'
         f'{_derived_market_note(estimates)}'
-        '</div></div>'
+        '</template></span>'
     )
 
 
@@ -286,29 +275,18 @@ def _derived_market_note(estimates) -> str:
     """Twin of derivedMarketNote() in static/js/ai-tabs-shared.js."""
     if estimates.get("market_source") != "derived":
         return ""
-    return (
-        '<p class="text-2xs text-slate-400 leading-snug mt-2 pt-2 '
-        'border-t border-white/5">' + DERIVED_MARKET_NOTE + '</p>'
-    )
+    return '<p class="tip-note">' + DERIVED_MARKET_NOTE + '</p>'
 
 
-def _tiny_market_cell(show_below: bool) -> str:
+def _tiny_market_cell() -> str:
     """Twin of tinyMarketCell() in static/js/ai-tabs-shared.js.
 
     A storefront this small sees under one search a day for the keyword, so a
     range of zeros would read as a bug. Say the real thing instead.
     """
-    pos_class = "top-full mt-2" if show_below else "bottom-full mb-2"
-    return mark_safe(
-        '<div class="group/dl relative inline-block">'
-        '<span class="text-xs text-slate-400 cursor-help border-b border-dotted '
-        'border-slate-600">' + TINY_MARKET_TEXT + '</span>'
-        f'<div class="hidden group-hover/dl:block absolute z-20 {pos_class} '
-        'left-1/2 -translate-x-1/2 w-52 bg-slate-800 border border-white/10 '
-        'rounded-lg p-3 shadow-xl text-left">'
-        '<p class="text-2xs text-slate-300 leading-snug">'
-        + TINY_MARKET_NOTE + '</p>'
-        '</div></div>'
+    return format_html(
+        '<span class="text-xs text-slate-400 cursor-help border-b border-dotted border-slate-600" '
+        'data-tip="{}">{}</span>', TINY_MARKET_NOTE, TINY_MARKET_TEXT,
     )
 
 
@@ -320,48 +298,27 @@ _BADGE_EST_CLS = "bg-slate-700/40 text-slate-300 border border-white/10"
 _BADGE_ASA_CLS = "bg-sky-900/40 text-sky-300 border border-sky-500/30"
 
 
-def _badge_popover(badge_cls, label, heading, paragraphs, note="",
-                   idx=0, total=0, trigger_html=None):
-    """Source badge + hover popover. Mirror of badgeHtml() in the JS twin.
-
-    `idx`/`total` flip the popover below for top-half rows (avoids
-    clipping against the table header) and above otherwise - same rule
-    as download_cell.
-    """
-    show_below = total > 0 and idx < total / 2
-    pos = "top-full mt-2" if show_below else "bottom-full mb-2"
-    paras = "".join(
-        f'<p class="text-2xs leading-relaxed text-slate-300'
-        f'{" mt-1.5" if i else ""}">{escape(p)}</p>'
-        for i, p in enumerate(paragraphs)
-    )
-    note_html = (
-        '<p class="text-2xs leading-relaxed text-slate-400 mt-2 pt-1.5 '
-        f'border-t border-white/5">{escape(note)}</p>'
-        if note
-        else ""
-    )
+def _badge_popover(badge_cls, label, heading, paragraphs, note="", trigger_html=None):
+    """Source badge + its tooltip. Mirror of badgeHtml() in the JS twin;
+    static/js/tooltip.js draws the tooltip, whole and inside the window."""
+    paras = "".join(f"<p>{escape(p)}</p>" for p in paragraphs)
+    note_html = f'<p class="tip-note">{escape(note)}</p>' if note else ""
     trigger = trigger_html or (
         '<span class="text-2xs font-semibold rounded '
         f'px-0.5 py-px {badge_cls} cursor-help">{label}</span>'
     )
     return (
-        '<span class="group/pop relative inline-flex">'
+        '<span class="inline-flex" data-tip-rich>'
         f'{trigger}'
-        f'<div class="hidden group-hover/pop:block absolute z-20 {pos} '
-        'left-1/2 -translate-x-1/2 w-64 bg-slate-800 border border-white/10 '
-        'rounded-lg p-3 shadow-xl text-left font-normal '
-        'whitespace-normal">'
-        '<p class="text-xs text-slate-400 mb-1.5 font-medium">'
-        f'{escape(heading)}</p>'
+        '<template data-tip-body>'
+        f'<p class="tip-title">{escape(heading)}</p>'
         f"{paras}{note_html}"
-        "</div></span>"
+        "</template></span>"
     )
 
 
 def _popularity_badge(internal, apple, source, is_fallback, cap, genre,
-                      apple_configured, idx=0, total=0, number_html=None, active="internal",
-                      reason=""):
+                      apple_configured, number_html=None, active="internal", reason=""):
     """Badge + popover for a resolved popularity row. Mirror of
     resolveTip() in the JS twin - same cases, same copy. ``reason`` (why a
     keyword has the lowest popularity) opens the popover, as withReason()
@@ -382,7 +339,6 @@ def _popularity_badge(internal, apple, source, is_fallback, cap, genre,
                 [("Apple publishes no search-popularity data for this "
                   "storefront, so RespectASO's estimate powers the score "
                   "directly.")],
-                idx=idx, total=total,
             )
         where = f"the {genre} category" if genre else "its category"
         absent_para = (
@@ -395,7 +351,6 @@ def _popularity_badge(internal, apple, source, is_fallback, cap, genre,
                 [absent_para,
                  (f"RespectASO's estimate of {internal} is scored as {cap}, "
                   f"below Apple's lowest reported value there ({cap + 1}).")],
-                idx=idx, total=total,
             )
         est_ref = f" ({internal})" if internal is not None else ""
         return _with_reason(
@@ -404,7 +359,6 @@ def _popularity_badge(internal, apple, source, is_fallback, cap, genre,
              (f"RespectASO's estimate{est_ref} already sits below Apple's "
               f"lowest reported value there ({cap + 1}), so it powers the "
               "score unchanged.")],
-            idx=idx, total=total,
         )
     if source == "apple":
         note = (
@@ -415,7 +369,7 @@ def _popularity_badge(internal, apple, source, is_fallback, cap, genre,
             _BADGE_ASA_CLS, "ASA", "Apple Ads popularity",
             [("Apple's official search popularity for this storefront, "
               "updated weekly: the active source powering your scores.")],
-            note=note, idx=idx, total=total,
+            note=note,
             trigger_html=number_html if active == "apple" else None,
         )
     if apple is not None:
@@ -429,13 +383,13 @@ def _popularity_badge(internal, apple, source, is_fallback, cap, genre,
         _BADGE_EST_CLS, "EST", "RespectASO estimate",
         [("RespectASO's own estimate, calibrated to Apple's official 1-100 "
           "popularity scale, the active source powering your scores.")],
-        note=note, idx=idx, total=total,
+        note=note,
         trigger_html=number_html if active != "apple" else None,
     )
 
 
 @register.simple_tag
-def popularity_cell(result, extra_html="", idx=0, total=0):
+def popularity_cell(result, extra_html=""):
     """Render the popularity cell for a SearchResult row.
 
     Server-side counterpart of formatPopularityCell() in
@@ -456,8 +410,6 @@ def popularity_cell(result, extra_html="", idx=0, total=0):
     and glyphs to the JS twin.
 
     `extra_html` appends inline content without breaking the layout.
-    `idx`/`total` (0-based row index, row count) flip the popover away
-    from the nearest table edge - pass them in loops.
     """
     from ..apple_ads.genres import genre_label
     from ..apple_ads.storage import load_apple_settings
@@ -487,16 +439,12 @@ def popularity_cell(result, extra_html="", idx=0, total=0):
             f"{arrow}</span>" + (extra_html or "")
         )
 
-    try:
-        idx, total = int(idx), int(total)
-    except (TypeError, ValueError):
-        idx, total = 0, 0
     effective_txt = str(effective) if effective is not None else "—"
     plain_number = f'<span class="text-sm font-semibold text-purple-400 cursor-help">{effective_txt}</span>'
     resolution = result.popularity_resolution() if hasattr(result, "popularity_resolution") else None
     badge = _popularity_badge(
         internal, apple, source, is_fallback, cap,
-        genre_label(inferred_genre), apple_configured, idx=idx, total=total,
+        genre_label(inferred_genre), apple_configured,
         number_html=plain_number, active=active,
         reason=UNSEARCHED_TIP if resolution is not None and resolution.unsearched else "",
     )

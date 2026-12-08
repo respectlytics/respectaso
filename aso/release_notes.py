@@ -38,7 +38,33 @@ _LAST_SEEN_FILENAME = "whats_new_last_seen.txt"
 
 
 # Newest first. See the module docstring for the schema and rules.
-RELEASES = [{'version': '3.3.1',
+RELEASES = [{'version': '3.4.0',
+  'date': '2026-12-08',
+  'title': 'Your brand in every suggestion, and AI that runs when you start it',
+  'kind': 'feature',
+  'sections': [
+      {'heading': 'Your brand and your words',
+       'intro': [],
+       'items': [
+           ('Choose where your brand goes in the names the AI suggests, at the end, at the front or '
+            'left out, and every suggestion keeps it there.'),
+           'List words you never want in your store text, and the AI leaves them out in every language.',
+           'Keywords you took out of a version stay out of new suggestions for it.',
+           'Suggested names keep the colon spacing your current name uses.',
+           'Vietnamese keywords stay whole search terms.',
+       ]},
+      {'heading': 'You decide when AI runs',
+       'items': [
+           'Every AI run starts with your click, so you only pay for the runs you ask for.',
+           ('A new version in App Store Connect brings a suggestion to draft new store text, and the '
+            'draft starts when you choose.'),
+           ('A run cut short when RespectASO quits waits for you, and Retry carries on from where it '
+            'stopped.'),
+           ('Rival Tracker reminds you, at most once a week, when new complaints wait to be summarized. '
+            'Turn the reminder off whenever you like, and summarize again at any time.'),
+       ]},
+  ]},
+ {'version': '3.3.1',
   'date': '2026-12-04',
   'title': 'Improved keyword popularity',
   'kind': 'patch',

@@ -1,11 +1,24 @@
 /*
- * The data-tip tooltip.
+ * The one tooltip of the app (.github/instructions/tooltips.instructions.md).
  *
- * Any element with a data-tip attribute gets a hoverable tooltip, positioned
- * fixed so it escapes overflow containers and scrolling tables. Loaded from
- * the base template, so every page can explain a control without shipping its
- * own copy: it used to live inside dashboard.html, which meant a data-tip on
- * any other page did nothing at all.
+ * Every hover tip in RespectASO is drawn here, in one element on <body>,
+ * positioned fixed, so it escapes overflow containers and scrolling tables
+ * and is always shown whole inside the window: above the element when it
+ * fits, below when it does not, and clamped to the window otherwise. Its look
+ * is the .tip-box class (static/css/tailwind.source.css) and nothing else.
+ *
+ * What a tip says comes from the element under the pointer:
+ *   data-tip="text"         plain text.
+ *   data-tip-rich           the nodes of its <template data-tip-body> child,
+ *                           cloned (headings, rows, notes: .tip-title,
+ *                           .tip-note), never HTML rebuilt from a string.
+ *   title="text"            taken over on hover: it becomes data-tip and the
+ *                           attribute goes, so the system's own tooltip, in
+ *                           another style, never shows. An element with no
+ *                           name of its own keeps the text as its aria-label.
+ * A chart that reads the point under the pointer uses the same tip through
+ * window.Tooltip.follow(x, y, nodes, chartElement) and window.Tooltip.hide().
+ * aso/tests/test_tooltips.py fails on a hover popover drawn any other way.
  *
  * The tooltip never catches the mouse, and it belongs to one element only.
  * It used to be hoverable, to stay open while the mouse travelled onto it.
@@ -17,8 +30,11 @@
  */
 (function () {
 
+    const TRIGGER = '[data-tip], [data-tip-rich], [title]';
+
     const tip = document.createElement('div');
-    tip.className = 'fixed z-[9999] max-w-[320px] bg-slate-900 border border-white/10 rounded-lg px-3 py-2 text-2xs text-slate-300 leading-snug shadow-xl opacity-0 transition-opacity duration-150';
+    tip.className = 'tip-box';
+    tip.setAttribute('role', 'tooltip');
     tip.style.display = 'none';
     tip.style.pointerEvents = 'none';  // the element underneath stays hoverable
     document.body.appendChild(tip);
@@ -27,51 +43,87 @@
     let current = null;  // the element the tooltip belongs to
     let anchor = null;   // where that element was when the tooltip opened
 
+    // A title becomes the tooltip's text, and leaves so the system's own
+    // tooltip never opens beside ours. Read again on every hover: a script
+    // that sets a new title later still gets it shown.
+    function takeTitle(el) {
+        if (!el.hasAttribute('title')) return;
+        const text = el.getAttribute('title');
+        el.removeAttribute('title');
+        if (!text) return;
+        if (!el.hasAttribute('data-tip-rich')) el.setAttribute('data-tip', text);
+        if (!el.hasAttribute('aria-label') && !el.textContent.trim()) el.setAttribute('aria-label', text);
+    }
+
+    // An open modal dialog sits in the top layer, above everything on
+    // <body>: a tip for something inside one lives inside that dialog.
+    function host(el) {
+        const dialog = el && el.closest ? el.closest('dialog[open]') : null;
+        const parent = dialog || document.body;
+        if (tip.parentNode !== parent) parent.appendChild(tip);
+    }
+
+    function fill(el) {
+        tip.textContent = '';
+        if (el.hasAttribute('data-tip-rich')) {
+            const body = el.querySelector(':scope > template[data-tip-body]');
+            if (body) tip.appendChild(body.content.cloneNode(true));
+            return tip.childNodes.length > 0;
+        }
+        const text = el.getAttribute('data-tip') || '';
+        tip.textContent = text;
+        return text.length > 0;
+    }
+
+    function place(el) {
+        const margin = 8;
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const rect = el.getBoundingClientRect();
+        anchor = { top: rect.top, left: rect.left };
+        // Never taller or wider than the window: a long tip scrolls inside
+        // itself rather than running off the edge.
+        tip.style.maxHeight = (vh - 2 * margin) + 'px';
+        tip.style.maxWidth = Math.min(320, vw - 2 * margin) + 'px';
+        const box = tip.getBoundingClientRect();
+
+        // Vertical: above, else below, else the side with more room, clamped.
+        let top = rect.top - box.height - margin;
+        if (top < margin) {
+            const below = rect.bottom + margin;
+            if (below + box.height <= vh - margin) {
+                top = below;
+            } else if (vh - rect.bottom >= rect.top) {
+                top = Math.max(margin, vh - box.height - margin);
+            } else {
+                top = margin;
+            }
+        }
+
+        // Horizontal: centred on the element, clamped to the window.
+        let left = rect.left + rect.width / 2 - box.width / 2;
+        if (left + box.width > vw - margin) left = vw - box.width - margin;
+        if (left < margin) left = margin;
+
+        tip.style.top = top + 'px';
+        tip.style.left = left + 'px';
+    }
+
     function show(e) {
         // Capturing mouseenter/focusin also fire with the document itself as
         // target (cursor entering the window), which has no .closest().
         if (!(e.target instanceof Element)) return;
-        const el = e.target.closest('[data-tip]');
+        const el = e.target.closest(TRIGGER);
         if (!el) return;
+        takeTitle(el);
+        if (!fill(el)) return;
+        host(el);
         clearTimeout(hideTimeout);
         current = el;
-        tip.textContent = el.dataset.tip;
+        tip.style.opacity = '0';
         tip.style.display = 'block';
-
-        // Position: prefer above the element, fall below if clipped, clamp to viewport if both
-        const rect = el.getBoundingClientRect();
-        anchor = { top: rect.top, left: rect.left };
-        const tipRect = tip.getBoundingClientRect();
-        const margin = 8;
-        const vw = window.innerWidth;
-        const vh = window.innerHeight;
-
-        // Vertical: try above, then below, then whichever side has more room
-        let top = rect.top - tipRect.height - margin;
-        if (top < margin) {
-            const below = rect.bottom + margin;
-            if (below + tipRect.height <= vh - margin) {
-                top = below;  // fits below
-            } else {
-                // Doesn't fit above OR below — pick the side with more space and clamp
-                const spaceAbove = rect.top;
-                const spaceBelow = vh - rect.bottom;
-                if (spaceBelow >= spaceAbove) {
-                    top = Math.max(margin, vh - tipRect.height - margin);
-                } else {
-                    top = margin;
-                }
-            }
-        }
-
-        // Horizontal: center on trigger, clamp to viewport
-        let left = rect.left + rect.width / 2 - tipRect.width / 2;
-        if (left < margin) left = margin;
-        if (left + tipRect.width > vw - margin) left = vw - tipRect.width - margin;
-
-        tip.style.top = top + 'px';
-        tip.style.left = left + 'px';
-        requestAnimationFrame(() => tip.style.opacity = '1');
+        place(el);
+        requestAnimationFrame(() => { if (current === el) tip.style.opacity = '1'; });
     }
 
     function hideNow() {
@@ -94,10 +146,38 @@
         }, 100);
     }
 
+    // Beside the pointer (a chart's reading of the day under it): to the
+    // right when it fits, else to the left, centred on the pointer's height,
+    // always inside the window.
+    function follow(x, y, nodes, within) {
+        clearTimeout(hideTimeout);
+        current = null;
+        tip.textContent = '';
+        tip.appendChild(nodes);
+        host(within);
+        tip.style.display = 'block';
+        const margin = 8;
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        tip.style.maxHeight = (vh - 2 * margin) + 'px';
+        tip.style.maxWidth = Math.min(320, vw - 2 * margin) + 'px';
+        const box = tip.getBoundingClientRect();
+        let left = x + 16;
+        if (left + box.width > vw - margin) left = x - 16 - box.width;
+        left = Math.max(margin, Math.min(vw - box.width - margin, left));
+        const top = Math.max(margin, Math.min(vh - box.height - margin, y - box.height / 2));
+        tip.style.left = left + 'px';
+        tip.style.top = top + 'px';
+        tip.style.opacity = '1';
+    }
+
+    window.Tooltip = { follow: follow, hide: hideNow };
+
     document.addEventListener('mouseenter', show, true);
     document.addEventListener('mouseleave', hideSoon, true);
     document.addEventListener('focusin', show, true);
     document.addEventListener('focusout', hideSoon, true);
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && current) hideNow(); });
     // A tooltip never outlives its element or its place: the table it
     // belonged to was replaced (filtering, sorting and paging swap it in
     // place), or the page moved under it.
@@ -108,6 +188,7 @@
         const rect = current.getBoundingClientRect();
         if (Math.abs(rect.top - anchor.top) > 1 || Math.abs(rect.left - anchor.left) > 1) hideNow();
     }, true);
+    window.addEventListener('resize', () => { if (current) hideNow(); });
     new MutationObserver(() => {
         if (current && !current.isConnected) hideNow();
     }).observe(document.body, { childList: true, subtree: true });

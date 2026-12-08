@@ -183,8 +183,7 @@
         svg.push('<g id="rank-hover-dots"></g>');
         svg.push('</svg>');
         var chart = el('rank-dialog-chart');
-        chart.innerHTML = svg.join('') +
-            '<div id="rank-hover-tip" class="hidden pointer-events-none absolute z-10 w-60 rounded-lg border border-white/10 bg-slate-900/95 px-3 py-2 shadow-xl"></div>';
+        chart.innerHTML = svg.join('');
         hoverChart(chart, data, x, y, W);
         el('rank-dialog-legend').innerHTML = data.series.map(function (s) {
             var last = null;
@@ -208,7 +207,7 @@
     // Every app's rank on the day under the pointer, best first, each with its
     // logo, beside a guide line through the chart (the owner, 2026-10-02).
     function hoverChart(chart, data, x, y, W) {
-        var svgEl = chart.querySelector('svg'), tip = el('rank-hover-tip');
+        var svgEl = chart.querySelector('svg'), tip = document.createElement('template');
         var line = el('rank-hover-line'), dots = el('rank-hover-dots');
         var n = data.days.length, shown = -1;
 
@@ -227,14 +226,13 @@
                 return rb == null ? -1 : ra - rb;
             });
             var day = new Date(data.days[i] + 'T12:00:00').toLocaleDateString(undefined, {weekday: 'short', month: 'short', day: 'numeric'});
-            tip.innerHTML = '<p class="mb-1.5 text-xs font-medium text-white">' + esc(day) + '</p>' + rows.map(function (s) {
+            tip.innerHTML = '<div class="w-56"><p class="tip-title mb-1">' + esc(day) + '</p>' + rows.map(function (s) {
                 var rank = s.ranks[i];
-                return '<div class="flex items-center gap-2 py-0.5 text-xs">' +
+                return '<div class="flex items-center gap-2 py-0.5">' +
                     '<span class="w-2 h-2 rounded-full shrink-0" style="background:' + s.color + '"></span>' + appIcon(s) +
                     '<span class="min-w-0 flex-1 truncate ' + (s.is_tracked_app ? 'text-purple-200 font-medium' : 'text-slate-300') + '">' + esc(s.short_name) + '</span>' +
                     '<span class="' + (rank == null ? 'text-slate-500' : 'text-white') + '">' + (rank == null ? '—' : '#' + rank) + '</span></div>';
-            }).join('');
-            tip.classList.remove('hidden');
+            }).join('') + '</div>';
         }
 
         svgEl.addEventListener('mousemove', function (e) {
@@ -242,17 +240,14 @@
             var at = (e.clientX - box.left) * W / box.width;
             var i = n <= 1 ? 0 : Math.max(0, Math.min(n - 1, Math.round((at - x(0)) / (x(1) - x(0)))));
             if (i !== shown) { shown = i; fill(i); }
-            // Beside the pointer, on the side with room, inside the chart.
-            var frame = chart.getBoundingClientRect();
-            var left = e.clientX - frame.left, top = e.clientY - frame.top - tip.offsetHeight / 2;
-            tip.style.left = (frame.width - left > tip.offsetWidth + 24 ? left + 16 : left - tip.offsetWidth - 16) + 'px';
-            tip.style.top = Math.max(0, Math.min(frame.height - tip.offsetHeight, top)) + 'px';
+            // The app's one tooltip (static/js/tooltip.js), beside the pointer.
+            if (window.Tooltip) window.Tooltip.follow(e.clientX, e.clientY, tip.content.cloneNode(true), svgEl);
         });
         svgEl.addEventListener('mouseleave', function () {
             shown = -1;
             line.setAttribute('visibility', 'hidden');
             dots.innerHTML = '';
-            tip.classList.add('hidden');
+            if (window.Tooltip) window.Tooltip.hide();
         });
     }
 
@@ -324,6 +319,27 @@
                 }
                 check();
             });
+            return;
+        }
+        var answer = e.target.closest('[data-rival-reminder]');
+        if (answer) {
+            answer.disabled = true;
+            post(page.dataset.reminderUrl, {action: answer.dataset.rivalReminder}).then(function (res) {
+                if (!res.ok) { answer.disabled = false; message(res.data.error || 'That did not go through.'); return; }
+                if (answer.dataset.rivalReminder === 'on') {
+                    el('rival-reminder-state').textContent = 'You are reminded once a week when new complaints come in. Summarize again whenever you like.';
+                } else if (el('rival-summary-reminder')) {
+                    el('rival-summary-reminder').remove();
+                    if (answer.dataset.rivalReminder === 'off') {
+                        el('rival-reminder-state').textContent = 'Reminders are off. Summarize again whenever you like.';
+                    }
+                }
+            });
+            return;
+        }
+        if (e.target.closest('[data-rival-summarize]')) {
+            if (el('rival-summary-reminder')) el('rival-summary-reminder').remove();
+            if (el('rival-summarize')) el('rival-summarize').click();
             return;
         }
         if (e.target.closest('#rival-summarize')) {
