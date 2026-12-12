@@ -9,7 +9,7 @@ from core.database import SQLITE_OPTIONS
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 # Current version — update on each release
-VERSION = "3.4.1"
+VERSION = "3.4.2"
 
 # Native macOS app vs Docker detection
 IS_NATIVE_APP = os.environ.get("RESPECTASO_NATIVE") == "1" or getattr(sys, "frozen", False)
@@ -198,8 +198,11 @@ if IS_NATIVE_APP:
     LOGGING = {
         "version": 1,
         "disable_existing_loggers": False,
+        # Every line goes through aso/error_report.py on its way to the file: nothing
+        # password-like (keys, tokens, private key blocks) is ever written, tracebacks included.
         "formatters": {
             "simple": {
+                "class": "aso.error_report.RedactingFormatter",
                 "format": "%(asctime)s %(levelname)s %(name)s: %(message)s",
                 "datefmt": "%Y-%m-%d %H:%M:%S",
             },
@@ -266,12 +269,19 @@ else:
     # Docker and development: a crash's traceback and security warnings go to
     # the console (docker compose logs). With DEBUG off, Django's own default
     # would drop them.
+    # Every line goes through aso/error_report.py, as in the Mac app's file, and the app's own
+    # warnings reach the console through the root logger instead of Python's bare fallback.
     LOGGING = {
         "version": 1,
         "disable_existing_loggers": False,
-        "handlers": {
-            "console": {"class": "logging.StreamHandler"},
+        "formatters": {
+            "redacting": {"class": "aso.error_report.RedactingFormatter",
+                          "format": "%(asctime)s %(levelname)s %(name)s: %(message)s"},
         },
+        "handlers": {
+            "console": {"class": "logging.StreamHandler", "formatter": "redacting"},
+        },
+        "root": {"handlers": ["console"], "level": "WARNING"},
         "loggers": {
             "django.request": {"handlers": ["console"], "level": "ERROR", "propagate": False},
             "django.security": {"handlers": ["console"], "level": "WARNING", "propagate": False},

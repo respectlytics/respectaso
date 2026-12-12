@@ -297,7 +297,7 @@ class WordsTest(TestCase):
     def test_every_word_of_the_strip_follows_the_copy_rules(self):
         words = [text for _key, name, gives in setup_checklist.TILES for text in (name, gives)]
         words += ["Active", "Ended", "With Pro", "Connected", "Estimate", "Needs you", "Ready", "On", "Off",
-                  "Blocked in macOS", "Vendor number missing", "Sales numbers missing", "Store page key missing",
+                  "Blocked in macOS", "Vendor number missing", "Vendor number not confirmed", "Sales numbers missing", "Store page key missing",
                   "Get Pro", "Get Pro for Mac", "Renew Pro", "I have a license key", "I renewed: refresh my key",
                   "Connect", "Finish", "Choose", "Open", "Turn on", "Turn on in macOS", "Not now", "Stay on the estimate",
                   "Get set up", "Set up: 2 left", "This tile cannot be skipped.", "Unknown action."]

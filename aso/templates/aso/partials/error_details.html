@@ -1,0 +1,20 @@
+{% comment %}The one panel for an unexpected error a page's script met
+(static/js/error-details.js fills and shows it): what failed in one line,
+Copy details for the text to send us, and Show log file in the Mac app.
+Included once by both editions' base.html. It floats over the page, so its
+red is the notice's own tone laid on the page colour, solid (#311926 is
+red-900 at 30% over slate-900): no text shows through it.{% endcomment %}
+<div id="error-details" class="notice notice-error hidden fixed bottom-4 right-4 z-[60] w-[30rem] max-w-[calc(100vw-2rem)] !bg-[#311926] shadow-2xl" role="alert" data-error-details>
+    {% include "aso/partials/notice_icon.html" with tone="error" %}
+    <div class="min-w-0 flex-1">
+        <p class="notice-title">Something went wrong</p>
+        <p class="mt-1 break-words text-xs"><code data-error-reference></code></p>
+        <p class="mt-1">Copy the details and send them to <a href="mailto:respectaso@loheden.com" class="link">respectaso@loheden.com</a>.</p>
+        <div class="mt-2 flex items-center gap-2">
+            <button type="button" class="btn-secondary" data-error-copy>Copy details</button>
+            <button type="button" class="btn-secondary hidden" data-error-log>Show log file</button>
+        </div>
+        <textarea class="mt-2 hidden h-40 w-full rounded-lg border border-white/10 bg-slate-900 p-2 font-mono text-xs text-slate-200" readonly aria-label="Error details" data-error-text></textarea>
+    </div>
+    {% include "aso/partials/notice_close.html" %}
+</div>

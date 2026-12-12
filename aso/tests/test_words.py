@@ -24,6 +24,8 @@ NOT_WORDS = {
     "aso_pro/run_failures.py": ("A-Za-z0-9",),
     # The shape of a page path a notification's click may open, not words.
     "aso/desktop_bridge.py": ("A-Za-z0-9_",),
+    # Shapes of secrets and the home folder's left edge in a log line, not words.
+    "aso/error_report.py": ("A-Za-z0-9", "(?<![\\w", "ant-[a-z0-9]+-"),
 }
 
 

@@ -15,6 +15,9 @@
     <link rel="shortcut icon" href="{% static 'images/favicon.ico' %}">
     <link rel="manifest" href="{% static 'images/site.webmanifest' %}">
     {% block extra_head %}{% endblock %}
+    {# Before any page script fetches: the one panel for an unexpected error (static/js/error-details.js). #}
+    <script src="{% static 'js/clipboard.js' %}"></script>
+    <script src="{% static 'js/error-details.js' %}"></script>
 </head>
 <body class="bg-slate-900 text-white min-h-screen flex flex-col">
     {% comment %}Every App Store storefront, once per page. The shared country
@@ -393,5 +396,6 @@
         });
     })();
     </script>
+    {% include "aso/partials/error_details.html" %}
 </body>
 </html>

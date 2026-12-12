@@ -38,7 +38,27 @@ _LAST_SEEN_FILENAME = "whats_new_last_seen.txt"
 
 
 # Newest first. See the module docstring for the schema and rules.
-RELEASES = [{'version': '3.4.1',
+RELEASES = [{'version': '3.4.2',
+  'date': '2026-12-12',
+  'title': 'Connecting App Store Connect, clearer at every step',
+  'kind': 'patch',
+  'sections': [
+      {'heading': 'App Store Connect',
+       'items': [
+           'A vendor number copied from Apple\'s page connects as it is.',
+           ('When Apple does not confirm your vendor number, your key stays connected for your store page, '
+            'the screen shows the number with Apple\'s own answer, and your sales start by themselves once '
+            'Apple confirms it.'),
+           'Check keys keeps your keys when Apple is busy and tells you to try again.',
+           'Your year of sales comes in even when Apple cannot send a single day, and that day follows later.',
+       ]},
+      {'heading': 'Help when something goes wrong',
+       'items': [
+           ('An unexpected error says in one line what happened, with Copy details to send us, so we can '
+            'see what happened.'),
+       ]},
+  ]},
+ {'version': '3.4.1',
   'date': '2026-12-12',
   'title': 'Every tip opens whole',
   'kind': 'patch',

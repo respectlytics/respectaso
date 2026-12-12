@@ -19,6 +19,7 @@ them to it.
 """
 
 import logging
+import sys
 
 from django.core.exceptions import DisallowedHost
 from django.http import HttpResponse, JsonResponse
@@ -33,6 +34,7 @@ NOT_CONFIRMED = "RespectASO couldn't confirm this request. Reload the page and t
 BAD_REQUEST = "RespectASO couldn't read this request."
 SERVER_ERROR = ("RespectASO hit an unexpected error. Try again, and if it keeps "
                 "happening, restart the app.")
+SERVER_LEAD = "RespectASO hit an unexpected error."
 
 # The last line of defence, when even the standalone template cannot load.
 _BARE_500 = (
@@ -87,13 +89,33 @@ def page_not_found(request, exception=None):
     return render(request, "404.html", status=404)
 
 
+def _captured(request) -> dict:
+    """What the error was, for the screen and Copy details: Django calls
+    the handler inside the ``except`` of the request, so the exception is
+    the one being handled (aso/error_report.py). Empty when there is none."""
+    try:
+        from .error_report import capture
+
+        return capture(sys.exc_info()[1], request)
+    except Exception:  # noqa: BLE001 (the error page must answer whatever happens here)
+        return {"reference": "", "report": ""}
+
+
 def server_error(request=None):
     """Never fails: JSON for a script, the standalone page for a person, and
-    a page written out in full if even that cannot load."""
+    a page written out in full if even that cannot load. Both say what
+    failed in one line (the reference) and carry the details a person can
+    copy and send, with nothing secret in them."""
+    found = _captured(request)
     if request is not None and not wants_page(request):
-        return JsonResponse({"error": SERVER_ERROR}, status=500)
+        if not found["reference"]:
+            return JsonResponse({"error": SERVER_ERROR}, status=500)
+        from .links import CONTACT_EMAIL
+
+        return JsonResponse({"error": f"{SERVER_LEAD} {found['reference']}", "reference": found["reference"],
+                             "report": found["report"], "contact": CONTACT_EMAIL}, status=500)
     try:
-        return HttpResponse(loader.get_template("500.html").render(), status=500)
+        return HttpResponse(loader.get_template("500.html").render(found), status=500)
     except Exception:
         logger.exception("The 500 page could not be rendered")
         return HttpResponse(_BARE_500, status=500)

@@ -122,14 +122,16 @@ class PagesTest(TestCase):
     def setUp(self):
         self.client = Client(raise_request_exception=False)
 
-    def assertOurPage(self, response, status, heading):
+    def assertOurPage(self, response, status, heading, shows_error=False):
         self.assertEqual(response.status_code, status)
         self.assertIn("text/html", response["Content-Type"])
         html = response.content.decode()
         self.assertIn(heading, html)
         self.assertIn('name="robots" content="noindex"', html)
         self.assertIn('href="/"', html)
-        for leak in ("Traceback", "DEBUG = True", "Django", "URLconf", "boom"):
+        # Never Django's debug page. A 500 says what failed in one line and keeps the details to
+        # copy (aso/error_report.py), so the error's own message is there; nothing else is.
+        for leak in ("Traceback", "DEBUG = True", "Django", "URLconf") + (() if shows_error else ("boom",)):
             self.assertNotIn(leak, html)
         return html
 
@@ -145,14 +147,19 @@ class PagesTest(TestCase):
 
     def test_500_is_standalone_and_logged(self):
         with self.assertLogs("django.request", "ERROR") as logs:
-            html = self.assertOurPage(self.client.get("/test-errors/crash/", **PAGE), 500, "Something went wrong")
+            html = self.assertOurPage(self.client.get("/test-errors/crash/", **PAGE), 500, "Something went wrong",
+                                      shows_error=True)
         self.assertIn("RuntimeError: boom", "\n".join(logs.output))   # the log keeps what the page hides
         self.assertIn("<style>", html)
         # It never needs the stylesheet: no link, no script, and the only
         # addresses under /static/ are the font files its own @font-face
         # names, which fall back to system fonts when they cannot load.
         self.assertNotIn("<link", html)
-        self.assertNotIn("<script", html)
+        self.assertNotIn("<script src", html)       # its one script is written in the page
+        # What failed, in one line, and the details to copy (aso/error_report.py).
+        self.assertRegex(html, r"RuntimeError: boom \(aso/tests/test_error_pages\.py:\d+, RespectASO ")
+        self.assertIn('id="copy-details"', html)
+        self.assertIn("Error: RuntimeError", html)
         self.assertEqual(re.findall(r"/static/[^\"')]+", html), [
             "/static/fonts/schibsted-grotesk/SchibstedGrotesk-Regular.woff2",
             "/static/fonts/schibsted-grotesk/SchibstedGrotesk-Medium.woff2",
@@ -166,7 +173,11 @@ class PagesTest(TestCase):
         with self.assertLogs("django.request", "ERROR"):
             response = self.client.get("/test-errors/crash/", **SCRIPT)
         self.assertEqual(response.status_code, 500)
-        self.assertEqual(response.json(), {"error": error_views.SERVER_ERROR})
+        body = response.json()
+        self.assertRegex(body["reference"], r"^RuntimeError: boom \(aso/tests/test_error_pages\.py:\d+, RespectASO ")
+        self.assertEqual(body["error"], f"{error_views.SERVER_LEAD} {body['reference']}")
+        self.assertIn("Error: RuntimeError", body["report"])
+        self.assertEqual(body["contact"], "respectaso@loheden.com")
 
     def test_500_answers_even_when_its_template_cannot_load(self):
         with patch("aso.error_views.loader.get_template", side_effect=OSError("disk")), \
