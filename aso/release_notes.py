@@ -38,7 +38,20 @@ _LAST_SEEN_FILENAME = "whats_new_last_seen.txt"
 
 
 # Newest first. See the module docstring for the schema and rules.
-RELEASES = [{'version': '3.4.0',
+RELEASES = [{'version': '3.4.1',
+  'date': '2026-12-12',
+  'title': 'Every tip opens whole',
+  'kind': 'patch',
+  'sections': [
+      {'heading': 'Easier to read',
+       'items': [
+           ('Every tip, on Popularity, Downloads, the difficulty tiles and the charts, opens in one '
+            'look and stays whole inside the window, also above an open dialog.'),
+           ('Internal software packages are updated to latest versions to ensure better performance '
+            'and long term maintainability.'),
+       ]},
+  ]},
+ {'version': '3.4.0',
   'date': '2026-12-08',
   'title': 'Your brand in every suggestion, and AI that runs when you start it',
   'kind': 'feature',
