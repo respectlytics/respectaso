@@ -77,13 +77,7 @@ def _table_rows() -> list[dict]:
 
 def state_of(request=None) -> str:
     """free in the free edition; expired or unlicensed in the Mac app."""
-    from django.apps import apps as django_apps
-
-    from .pro_access import license_expired
-
-    if not django_apps.is_installed("aso_pro"):
-        return STATE_FREE
-    return STATE_EXPIRED if license_expired() else STATE_UNLICENSED
+    return pro_preview_words.buying_state()
 
 
 def context(feature: str, state: str, *, license_url: str | None = None) -> dict:

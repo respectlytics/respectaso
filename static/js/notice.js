@@ -1,6 +1,6 @@
 /**
- * A notice's X (aso/partials/notice_close.html): closes the .notice it sits
- * in. A notice whose X carries data-dismiss="key ..." stays closed: its keys
+ * A notice's X (aso/partials/notice_close.html): closes the .notice (or the
+ * [data-closable] card) it sits in. A notice whose X carries data-dismiss="key ..." stays closed: its keys
  * go to the app in one request (aso.views.notice_dismiss_view), which keeps
  * them per install (aso/ui_state.py), and the page leaves the notice out.
  *
@@ -44,7 +44,8 @@
     document.addEventListener('click', function (event) {
         var button = event.target.closest('[data-notice-close]');
         if (!button) { return; }
-        var notice = button.closest('.notice');
+        // A notice, or a card that closes the same way (data-closable: the Apps page's Pro sample).
+        var notice = button.closest('.notice, [data-closable]');
         var keys = (button.dataset.dismiss || '').split(' ').filter(Boolean);
         if (notice) { notice.classList.add('hidden'); }
         if (button.dataset.dismissUrl) {

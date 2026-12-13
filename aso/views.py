@@ -1064,23 +1064,34 @@ def apps_view(request):
     if request.method == "GET" and ui_memory.is_full_page_load(request):
         apps_home.opened()      # a person opened the page: check Apple for anything due
     home = apps_home.page(request, days)
+    setup = setup_checklist.strip(request)
     return render(request, "aso/apps.html", {
         "message": message, "message_type": message_type,
         "home": home,
-        "setup": setup_checklist.strip(request),
-        "pro_sample": _apps_pro_sample(),
+        "setup": setup,
+        "pro_sample": _apps_pro_sample(strip_shown=bool(setup) and not setup["hidden"]),
     })
 
 
-def _apps_pro_sample():
-    """The sample card the Apps page shows without a Pro license, or None. It has no button:
-    the Pro license tile of the Get set up strip holds the page content's one Pro button."""
-    from . import pro_preview_words as words
+def _apps_pro_sample(*, strip_shown: bool):
+    """The sample card the Apps page shows without a Pro license, or None, with an X that
+    closes it until the license state changes. The page content offers Pro once (owner,
+    2026-12-13: the top bar plus one button in the page): the Get set up strip's Pro tile
+    while the strip is shown, else the buttons of every Pro preview on this card."""
+    from django.apps import apps as django_apps
+
+    from . import pro_preview_words as words, ui_state
     from .pro_access import has_pro_license
 
     if has_pro_license():
         return None
-    return {"headline": words.HEADLINES["apps"]}
+    state = words.buying_state()
+    key = f"apps-pro-sample:{state}"      # closed with its X, it stays closed until the state changes
+    if ui_state.notice_dismissed(key):
+        return None
+    license_url = reverse("aso_pro:settings_license") if django_apps.is_installed("aso_pro") else None
+    return {"headline": words.HEADLINES["apps"], "key": key,
+            "cta": None if strip_shown else words.cta("apps", state, license_url)}
 
 
 def apps_state_view(request):

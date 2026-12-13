@@ -38,7 +38,18 @@ _LAST_SEEN_FILENAME = "whats_new_last_seen.txt"
 
 
 # Newest first. See the module docstring for the schema and rules.
-RELEASES = [{'version': '3.4.2',
+RELEASES = [{'version': '3.4.3',
+  'date': '2026-12-13',
+  'title': 'A clearer Apps page',
+  'kind': 'patch',
+  'sections': [
+      {'heading': 'Apps',
+       'items': [
+           'Get set up shows App Store Connect and your AI as done as soon as they are connected.',
+           'The sample of what each app\'s row can show closes with its X and stays closed.',
+       ]},
+  ]},
+ {'version': '3.4.2',
   'date': '2026-12-12',
   'title': 'Connecting App Store Connect, clearer at every step',
   'kind': 'patch',

@@ -1,11 +1,17 @@
 {% comment %}What the Apps page shows for each app with Pro, as one sample row (invented numbers): the
-real layout, marked Sample. Nothing in it is a live control: the page's one Pro button is on the
-Pro license tile of the Get set up strip (step 3.7a).{% endcomment %}
-<section class="card mt-4 border-dashed p-4" id="apps-pro-sample" data-pro-preview>
+real layout, marked Sample. Nothing in the sample is a live control; its header holds the buttons
+of every Pro preview (aso/partials/preview_buttons.html) while the Get set up strip, with its own
+Pro button, is closed, and an X that closes the card for good, until
+the license state changes (an ended license shows it again, offering renewal).{% endcomment %}
+<section class="card mt-4 border-dashed p-4" id="apps-pro-sample" data-pro-preview data-closable>
     <div class="mb-3 flex items-center justify-between gap-4">
         <div>
             <h2 class="card-title">{{ pro_sample.headline }}</h2>
             <p class="card-lead">A sample. Pro reads these from App Store Connect for your own apps.</p>
+        </div>
+        <div class="flex items-center gap-3">
+            {% if pro_sample.cta %}{% include "aso/partials/preview_buttons.html" with cta=pro_sample.cta %}{% endif %}
+            {% include "aso/partials/notice_close.html" with dismiss=pro_sample.key %}
         </div>
     </div>
     <div class="pointer-events-none select-none rounded-xl border border-white/10 bg-slate-900/40 p-4" aria-hidden="true">

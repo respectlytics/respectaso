@@ -169,6 +169,13 @@ class LockedTilesTest(StripTestBase):
                 self.assertEqual((tiles[key]["state"], tiles[key]["word"], tiles[key]["action"]),
                                  ("locked", "With Pro", None))
 
+    def test_without_a_license_what_is_set_up_counts_as_done(self):
+        # The Settings pages work without Pro: an AI chosen there is done, and says so.
+        with mock.patch.dict(setup_checklist.pro_states, {"ai": lambda request: {"state": "done", "word": "Ready"}}):
+            tiles = self.tiles()
+        self.assertEqual((tiles["ai"]["state"], tiles["ai"]["word"]), ("done", "Ready"))
+        self.assertEqual((tiles["asc"]["state"], tiles["asc"]["word"]), ("locked", "With Pro"))
+
     def test_the_free_edition_shape_locks_them_even_with_a_license(self):
         with override_settings(DEBUG_SKIP_LICENSE=True), mock.patch.dict(setup_checklist.pro_states, {}, clear=True):
             tiles = self.tiles()
@@ -282,15 +289,17 @@ class PlaceTest(StripTestBase):
         self.assertLess(html.index('id="apps-setup"'), html.index('id="apps-home"'))
 
 
-class OneProButtonTest(StripTestBase):
-    def test_the_page_content_has_one_pro_button_and_the_sample_none(self):
+class ProButtonTest(StripTestBase):
+    def test_the_page_content_offers_pro_once_the_strip_or_else_the_sample(self):
         App.objects.create(name="Moonpond")
         main = main_of(self.page())
         self.assertEqual(main.count('class="btn-pro'), 1)
         self.assertIn('class="btn-pro', section(main, "setup-strip"))
         self.assertNotIn("btn-pro", section(main, "apps-pro-sample"))
         self.client.post(reverse("aso:setup_strip"), {"do": "hide"})
-        self.assertEqual(main_of(self.page()).count('class="btn-pro'), 0)
+        main = main_of(self.page())
+        self.assertEqual(main.count('class="btn-pro'), 1)
+        self.assertIn('class="btn-pro', section(main, "apps-pro-sample"))
 
 
 class WordsTest(TestCase):

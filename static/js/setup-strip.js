@@ -9,6 +9,8 @@
             swap: function (doc) {
                 InPlace.swapSection(doc, 'apps-setup');
                 InPlace.swapSection(doc, 'apps-setup-chip');
+                // The sample card takes the Pro buttons when the strip closes, and gives them back.
+                InPlace.swapSection(doc, 'apps-pro-sample');
             }
         });
     }

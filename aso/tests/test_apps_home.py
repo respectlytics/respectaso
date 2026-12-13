@@ -11,6 +11,7 @@ import tempfile
 from pathlib import Path
 from unittest import mock
 
+from django.apps import apps as django_apps
 from django.conf import settings
 from django.test import TestCase, override_settings
 from django.urls import reverse
@@ -189,15 +190,42 @@ class ProSampleTest(AppsHomeTestBase):
         super().setUp()
         App.objects.create(name="Moonpond")
 
-    def test_without_a_license_a_sample_card_with_no_button(self):
+    def test_without_a_license_a_sample_card_with_the_buy_buttons(self):
+        # The buttons are the sample's while the Get set up strip, with its own, is closed.
+        self.client.post(reverse("aso:setup_strip"), {"do": "hide"})
         html = self.page()
         sample = section_of(html, "apps-pro-sample", "</section>")
         self.assertIn("See each app's downloads, proceeds and what to do next", sample.replace("&#x27;", "'"))
         self.assertIn(">Sample</span>", sample)
-        self.assertNotIn("<a ", sample)
-        self.assertNotIn("<button", sample)
-        self.assertIn("pointer-events-none", sample)
+        self.assertEqual(sample.count("data-preview-primary"), 1)
+        self.assertIn('class="btn-pro"', sample)
+        # The sample itself stays a picture: nothing under its header is a live control.
+        picture = sample[sample.index("pointer-events-none"):]
+        self.assertNotIn("<a ", picture)
+        self.assertNotIn("<button", picture)
         self.assertLess(html.index('id="apps-list"'), html.index('id="apps-pro-sample"'))   # under the apps
+
+    def test_its_x_closes_it_until_the_license_state_changes(self):
+        self.client.post(reverse("aso:setup_strip"), {"do": "hide"})     # so the card carries the buttons
+        sample = section_of(self.page(), "apps-pro-sample", "</section>")
+        self.assertIn('data-dismiss="apps-pro-sample:', sample)
+        key = re.search(r'data-dismiss="([^"]+)"', sample).group(1)
+        answer = self.client.post(reverse("aso:notice_dismiss"), json.dumps({"keys": [key]}),
+                                  content_type="application/json")
+        self.assertEqual(answer.status_code, 200)
+        self.assertNotIn('id="apps-pro-sample"', self.page())
+        if not django_apps.is_installed("aso_pro"):
+            return      # the free edition has no license to end
+        # An ended license is a new state: the card comes back. The Get set up strip comes
+        # back too (its Pro tile says Ended), so the page's one Pro button is the strip's.
+        with mock.patch("aso.pro_access.license_expired", return_value=True):
+            html = self.page()
+        sample = section_of(html, "apps-pro-sample", "</section>")
+        self.assertIn('data-dismiss="apps-pro-sample:expired"', sample)
+        self.assertNotIn("btn-pro", sample)
+        strip = section_of(html, "setup-strip", "</section>")
+        self.assertIn("Ended", strip)
+        self.assertIn('class="btn-pro', strip)
 
     def test_with_a_license_no_sample(self):
         with override_settings(DEBUG_SKIP_LICENSE=True):

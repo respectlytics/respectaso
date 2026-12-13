@@ -28,12 +28,58 @@ HEADLINES = {
     "apps": "See each app's downloads, proceeds and what to do next",
 }
 
+# Settings pages that set up something only Pro uses: what it gives, and one line
+# for the state it is in (ready: connected or chosen; else not yet).
+SETTINGS = {
+    "asc": ("See your sales, reviews and store drafts from App Store Connect",
+            "Connected. RespectASO Pro shows the results in Apps and Store.",
+            "RespectASO Pro uses this connection in Apps and Store."),
+    "ai": ("Let your AI find keywords and draft your store page",
+           "Your AI is set up. RespectASO Pro puts it to work.",
+           "RespectASO Pro uses the AI you choose here."),
+    # MCP: nothing tells the app whether an assistant was set up, so it keeps the quiet line.
+    "mcp": ("Ask your assistant to research and draft for you",
+            "Your assistant's tools answer with RespectASO Pro.",
+            "Your assistant's tools answer with RespectASO Pro."),
+}
+
 # The feature's demo on The Creator Behind (only the AI tools have one).
 VIDEOS = {
     "researcher": "https://www.youtube.com/watch?v=b-CjlO0w1fw",
     "competitor": "https://www.youtube.com/watch?v=8G7kVR2b2rY",
     "simulator": "https://www.youtube.com/watch?v=EgRptlzCrzU",
 }
+
+
+def buying_state() -> str:
+    """free in the free edition; expired or unlicensed in the Mac app."""
+    from django.apps import apps as django_apps
+
+    from .pro_access import license_expired
+
+    if not django_apps.is_installed("aso_pro"):
+        return STATE_FREE
+    return STATE_EXPIRED if license_expired() else STATE_UNLICENSED
+
+
+def settings_cta(page: str, *, ready: bool, license_url: str | None = None) -> dict | None:
+    """How a settings page that sets up something only Pro uses offers Pro, or None with
+    Pro: once it is set up (``ready``), the buy band of every Pro preview (``band``);
+    before, one quiet line with the license key link, so nothing stands between a
+    person and the connection they came to make. The line is about this page's own
+    state, never "sample data": a settings page shows no sample."""
+    from .pro_access import has_pro_license
+
+    if has_pro_license():
+        return None
+    state = buying_state()
+    headline, ready_body, not_ready_body = SETTINGS[page]
+    words = cta("apps", state, license_url)
+    if state == STATE_EXPIRED:
+        body = "Your Pro license has ended. Renew to use this again."
+    else:
+        body = ready_body if ready else not_ready_body
+    return {**words, "headline": headline, "body": body, "video_url": "", "band": ready}
 
 
 def cta(feature: str, state: str, license_url: str | None = None, *, needs_apple: bool = False) -> dict:

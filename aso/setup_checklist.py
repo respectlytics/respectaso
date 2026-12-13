@@ -112,10 +112,14 @@ def tiles(request) -> list[dict]:
                 state = _pro_tile()
             elif key == "apple":
                 state = _apple_tile(request)
-            elif not licensed or key not in pro_states:
+            elif key not in pro_states:
                 state = {"state": LOCKED, "word": "With Pro"}
             else:
                 state = pro_states[key](request)
+                # Without Pro, what is already set up still counts as done (the Settings
+                # pages work without a license); the rest waits for Pro.
+                if not licensed and state is not None and state["state"] != DONE:
+                    state = {"state": LOCKED, "word": "With Pro"}
         except Exception:  # one tile must never hide the page, and every tile is always drawn
             logger.exception("The setup strip could not read the state of %s", key)
             state = {"state": LOCKED, "word": ""}
