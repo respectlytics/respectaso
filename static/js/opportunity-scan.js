@@ -563,15 +563,13 @@
                       'Difficulty', 'Difficulty label', 'Classification', 'Competitors',
                       'Top competitor'];
         if (hasApp) { header.push('Your rank'); }
-        var lines = [header.join(',')];
+        var lines = [csvLine(header)];
         rows.forEach(function (r, i) {
-            lines.push([
-                i + 1, '"' + (r.country_name || '').replace(/"/g, '""') + '"',
-                (r.country || '').toUpperCase(), '"' + (r.region || '') + '"',
-                r.opportunity, r.popularity === null ? '' : r.popularity,
-                r.difficulty, '"' + r.difficulty_label + '"', '"' + r.classification + '"',
-                r.competitor_count, '"' + (r.top_competitor || '').replace(/"/g, '""') + '"'
-            ].concat(hasApp ? [r.app_rank || ''] : []).join(','));
+            lines.push(csvLine([
+                i + 1, r.country_name, (r.country || '').toUpperCase(), r.region,
+                r.opportunity, r.popularity, r.difficulty, r.difficulty_label,
+                r.classification, r.competitor_count, r.top_competitor
+            ].concat(hasApp ? [r.app_rank || ''] : [])));
         });
         var csv = lines.join('\n');
         var name = 'opportunity-' + (state ? state.keyword.replace(/[^\p{L}\p{M}\p{N}]+/gu, '-') : 'scan') + '.csv';

@@ -38,7 +38,19 @@ _LAST_SEEN_FILENAME = "whats_new_last_seen.txt"
 
 
 # Newest first. See the module docstring for the schema and rules.
-RELEASES = [{'version': '3.5.0',
+RELEASES = [{'version': '3.5.1',
+  'date': '2026-12-22',
+  'title': 'New versions download inside the app',
+  'kind': 'patch',
+  'sections': [
+      {'heading': 'Updates',
+       'items': [
+           'Download Update brings the new version straight into your Downloads folder, ready to install.',
+           'The notes link in the update bar opens What\'s New inside the app.',
+           'This version also includes security updates.',
+       ]},
+  ]},
+ {'version': '3.5.0',
   'date': '2026-12-22',
   'title': 'Google Play beside the App Store',
   'kind': 'feature',

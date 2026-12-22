@@ -232,6 +232,13 @@ def _payload(answer: dict | None, error: bool = False) -> dict:
     return payload
 
 
+def stored_update() -> dict:
+    """The payload from the answer already stored, without calling respectaso.com: for a page
+    that shows the offered version (What's New) after the bar has asked."""
+    with _lock:
+        return _payload(_clean_answer(_load_state().get("answer")))
+
+
 def check_for_update(force: bool = False) -> dict:
     """Return the update payload the page renders.
 

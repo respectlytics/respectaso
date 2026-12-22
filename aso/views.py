@@ -2,7 +2,7 @@ import csv
 import json
 import logging
 
-from django.http import HttpResponse, JsonResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -21,6 +21,7 @@ from . import (
     ui_memory,
     update_check,
 )
+from .csv_safe import safe_row
 from .dashboard_summary import compute_app_summary
 from .forms import AppForm, KeywordSearchForm
 from .history_filters import (
@@ -95,7 +96,13 @@ def whats_new_view(request):
     # The notes are the release history, written once and never rewritten;
     # the page still reads without a dash between words (aso/copy_rules.py).
     releases = walk_prose(RELEASES, no_dash_in_markup, keep=("version", "date", "kind", "notice"))
-    return render(request, "aso/whats_new.html", {"releases": releases})
+    # A newer version that can be downloaded leads the page with its notes, from the update
+    # answer the bar already stored (aso/update_check.py); opening the page calls nothing.
+    offer = update_check.stored_update()
+    available = None
+    if offer.get("update_available") and offer.get("release_notes"):
+        available = {"version": offer["latest"], "notes": offer["release_notes"]}
+    return render(request, "aso/whats_new.html", {"releases": releases, "available": available})
 
 
 @require_POST
@@ -142,7 +149,9 @@ def notice_dismiss_view(request):
 
 def setup_view(request):
     """Setup guide — custom domain, Docker config, and getting started."""
-    return render(request, "aso/setup.html")
+    from aso.links import DOWNLOAD_PAGE_URL
+
+    return render(request, "aso/setup.html", {"download_page_url": DOWNLOAD_PAGE_URL})
 
 
 def apple_ads_setup_view(request):
@@ -1517,7 +1526,7 @@ def export_history_csv_view(request):
         "Competitor Genre", "Competitor Price",
         "Competitor App Store URL",
     ]
-    writer.writerow(base_columns + app_columns if apps_limit else base_columns)
+    writer.writerow(safe_row(base_columns + app_columns if apps_limit else base_columns))
 
     export_results = list(results_qs)
     _attach_apple_trends(export_results)
@@ -1577,14 +1586,14 @@ def export_history_csv_view(request):
         ]
 
         if not apps_limit:
-            writer.writerow(base_row)
+            writer.writerow(safe_row(base_row))
         else:
             competitors = (r.competitors_data or [])[:apps_limit]
             if not competitors:
-                writer.writerow(base_row + [""] * len(app_columns))
+                writer.writerow(safe_row(base_row + [""] * len(app_columns)))
             else:
                 for idx, comp in enumerate(competitors, 1):
-                    writer.writerow(base_row + [
+                    writer.writerow(safe_row(base_row + [
                         idx,
                         comp.get("trackName", ""),
                         comp.get("sellerName", ""),
@@ -1593,11 +1602,11 @@ def export_history_csv_view(request):
                         comp.get("primaryGenreName", ""),
                         comp.get("formattedPrice", ""),
                         comp.get("trackViewUrl", ""),
-                    ])
+                    ]))
 
     # Respectlytics attribution row
-    writer.writerow([])
-    writer.writerow([f"Privacy-first mobile analytics: {RESPECTLYTICS_URL}"])
+    writer.writerow(safe_row([]))
+    writer.writerow(safe_row([f"Privacy-first mobile analytics: {RESPECTLYTICS_URL}"]))
 
     return response
 
@@ -1657,6 +1666,29 @@ def restart_to_update_view(request):
 
     started = bool(desktop_bridge.newer_installed(settings.VERSION)) and desktop_bridge.open_installed()
     return JsonResponse({"started": started})
+
+
+def update_download_view(request):
+    """The bar's Download Update in the Mac app: a POST starts fetching the offered .dmg into
+    Downloads, a GET reports how far it is (aso/update_download.py). Outside the Mac app there
+    is nothing to download into, so it answers 404."""
+    from . import desktop_bridge, update_download
+
+    if not desktop_bridge.is_desktop_app():
+        raise Http404
+    if request.method == "POST":
+        return JsonResponse(update_download.start())
+    return JsonResponse(update_download.status())
+
+
+@require_http_methods(["POST"])
+def update_download_open_view(request):
+    """The bar's Open installer: show the downloaded disk image in Finder again."""
+    from . import desktop_bridge, update_download
+
+    if not desktop_bridge.is_desktop_app():
+        raise Http404
+    return JsonResponse({"opened": update_download.open_installer()})
 
 
 def auto_refresh_status_view(request):

@@ -94,6 +94,8 @@ urlpatterns = [
     path("keywords/<int:keyword_id>/trend/", views.keyword_trend_view, name="keyword_trend"),
     path("version-check/", views.version_check_view, name="version_check"),
     path("version-check/restart/", views.restart_to_update_view, name="restart_to_update"),
+    path("version-check/download/", views.update_download_view, name="update_download"),
+    path("version-check/download/open/", views.update_download_open_view, name="update_download_open"),
     path("download/dmg/", views.download_dmg_view, name="download_dmg"),
     # Pro promotional pages (shown in free version nav)
     path("pro/ai-researcher/", views.pro_promo_researcher_view, name="pro_promo_researcher"),

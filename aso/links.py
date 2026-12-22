@@ -34,6 +34,7 @@ def tagged(url: str) -> str:
 PRICING_URL = tagged("https://respectaso.com/pricing/")
 PRO_PAGE_URL = tagged("https://respectaso.com/pro/")
 RENEW_URL = tagged("https://respectaso.com/license/renew/")
+DOWNLOAD_PAGE_URL = tagged("https://respectaso.com/download/")
 POPULARITY_WRITEUP_URL = tagged("https://respectaso.com/blog/apple-search-ads-popularity-unreliable-aso-keyword-data/")
 RESPECTLYTICS_URL = tagged("https://respectlytics.com/")
 YOUTUBE_URL = "https://www.youtube.com/@TheCreatorBehind"

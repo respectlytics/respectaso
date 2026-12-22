@@ -28,7 +28,7 @@
         <div class="text-sm text-slate-300 leading-relaxed space-y-3">
             <p>You're running the native Mac app, the recommended way to use RespectASO.</p>
             <ol class="list-decimal list-inside space-y-1.5 text-slate-400">
-                <li><a href="{% url 'aso:download_dmg' %}" class="link">Download the latest <code class="bg-slate-800 px-1.5 py-0.5 rounded text-purple-300">.dmg</code></a></li>
+                <li><a href="{{ download_page_url }}" target="_blank" rel="noopener" class="link">Download the latest <code class="bg-slate-800 px-1.5 py-0.5 rounded text-purple-300">.dmg</code></a> from respectaso.com</li>
                 <li>Open the <code class="bg-slate-800 px-1.5 py-0.5 rounded">.dmg</code> and drag <strong class="text-white">RespectASO</strong> into <strong class="text-white">Applications</strong></li>
                 <li>Launch from Applications (or Spotlight: <kbd class="bg-slate-800 px-1.5 py-0.5 rounded text-xs">⌘ Space</kbd> → "RespectASO")</li>
             </ol>
@@ -67,12 +67,12 @@
         </h2>
         <div class="text-sm text-slate-300 leading-relaxed space-y-3">
             <p>
-                When an update is available, a banner appears on the Keywords page with a <strong class="text-white">Download Update</strong> button and release notes.
+                When an update is available, a bar appears at the top of every page with a <strong class="text-white">Download Update</strong> button and what is new.
             </p>
             <ol class="list-decimal list-inside space-y-1.5 text-slate-400">
-                <li>Click <strong class="text-white">Download Update</strong> (or <a href="{% url 'aso:download_dmg' %}" class="link">download the latest .dmg</a>)</li>
-                <li>Open the new <code class="bg-slate-800 px-1.5 py-0.5 rounded">.dmg</code> and drag to Applications (replace the old version)</li>
-                <li>Relaunch RespectASO</li>
+                <li>Click <strong class="text-white">Download Update</strong>. RespectASO saves it in Downloads and opens it.</li>
+                <li>Drag <strong class="text-white">RespectASO</strong> into <strong class="text-white">Applications</strong> and replace the old version</li>
+                <li>Click <strong class="text-white">Restart RespectASO</strong> in the bar</li>
             </ol>
             <p>Your apps, keywords and history carry over to the new version.</p>
         </div>

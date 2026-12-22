@@ -9,12 +9,27 @@
     <!-- Header -->
     <div class="mb-4">
         <h1 class="page-title mb-1">What's New</h1>
-        <p class="page-lead">
-            Everything that changed in RespectASO, release by release. The same notes are published on
-            <a href="https://github.com/respectlytics/respectaso/releases" target="_blank" rel="noopener"
-               class="link">GitHub</a>.
-        </p>
+        <p class="page-lead">Everything that changed in RespectASO, release by release.</p>
     </div>
+
+    {% if available %}
+    <!-- A newer version, ready to download from the bar at the top -->
+    <section class="bg-card border border-purple-500/40 rounded-xl p-4 mb-4">
+        <div class="flex items-baseline justify-between gap-3 flex-wrap mb-3">
+            <h2 class="card-title">
+                v{{ available.version }}
+                <span class="ml-2 align-middle text-2xs font-semibold text-purple-300 bg-purple-500/15 border border-purple-500/30 rounded px-1.5 py-0.5">Available</span>
+            </h2>
+            <span class="text-xs text-slate-400">Download it from the bar at the top</span>
+        </div>
+        <div id="available-notes" class="max-w-prose text-sm text-slate-400 leading-relaxed [&_h2]:text-xs [&_h2]:text-slate-400 [&_h2]:font-semibold [&_h2]:mt-4 [&_h2]:mb-2 [&_h2:first-child]:mt-0 [&_h3]:text-xs [&_h3]:text-slate-400 [&_h3]:font-semibold [&_h3]:mt-4 [&_h3]:mb-2 [&_h3:first-child]:mt-0 [&_ul]:list-disc [&_ul]:pl-4 [&_ul]:space-y-1.5 [&_strong]:text-slate-300 [&_p]:mb-2"></div>
+        {{ available.notes|json_script:"available-notes-data" }}
+        <script>
+        document.getElementById('available-notes').innerHTML =
+            AsoMarkdown.toHtml(JSON.parse(document.getElementById('available-notes-data').textContent));
+        </script>
+    </section>
+    {% endif %}
 
 
     {% comment %}Every release spans the frame, so the versions and dates line

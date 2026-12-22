@@ -84,21 +84,21 @@ a Mac app (.mac-app in tailwind.source.css); a browser keeps 14 px and the hand.
                         <button type="button" id="update-restart-btn" class="btn-primary hidden whitespace-nowrap">
                             Restart RespectASO
                         </button>
-                        <a id="update-download-btn" href="#" target="_blank" rel="noopener"
-                           class="btn-primary hidden whitespace-nowrap">
+                        <button type="button" id="update-download-btn" class="btn-primary hidden whitespace-nowrap">
                             Download Update
-                        </a>
+                        </button>
                         <a id="update-instructions-btn" href="{{ setup_guide_url }}#updating"
                            class="hidden text-xs font-medium text-purple-400 hover:text-purple-300 bg-purple-500/10 hover:bg-purple-500/20 border border-purple-500/20 rounded-lg px-3 py-1.5 transition-colors whitespace-nowrap">
                             Update instructions
                         </a>
                     </div>
                 </div>
+                <p id="update-download-line" class="hidden mt-2 text-xs text-slate-300" role="status"></p>
                 <!-- Release notes (hidden until toggled) -->
                 <div id="update-notes" class="hidden mt-3 pt-3 border-t border-purple-500/20">
                     <div id="update-notes-content" class="text-xs text-slate-400 leading-relaxed max-h-48 overflow-y-auto [&_h2]:text-slate-300 [&_h2]:font-semibold [&_h2]:text-sm [&_h2]:mt-3 [&_h2]:mb-1.5 [&_h2:first-child]:mt-0 [&_h3]:text-slate-300 [&_h3]:font-semibold [&_h3]:mt-3 [&_h3]:mb-1.5 [&_h3:first-child]:mt-0 [&_ul]:list-disc [&_ul]:pl-4 [&_ul]:space-y-0.5 [&_strong]:text-slate-300 [&_p]:mb-1.5 [&_code]:bg-slate-700/50 [&_code]:px-1 [&_code]:rounded [&_code]:text-slate-300"></div>
-                    <a id="update-release-link" href="#" target="_blank" rel="noopener" class="link inline-block mt-2 text-xs">
-                        View full release on GitHub
+                    <a href="{% url 'aso:whats_new' %}" class="link inline-block mt-2 text-xs">
+                        Every release on What's New
                     </a>
                 </div>
             </div>
@@ -383,6 +383,8 @@ a Mac app (.mac-app in tailwind.source.css); a browser keeps 14 px and the hand.
                 document.getElementById('update-available-text').classList.add('hidden');
                 document.getElementById('update-installed-text').classList.remove('hidden');
                 document.getElementById('update-restart-btn').classList.remove('hidden');
+                document.getElementById('update-download-btn').classList.add('hidden');
+                document.getElementById('update-download-line').classList.add('hidden');
                 document.getElementById('update-banner').classList.remove('hidden');
                 return;
             }
@@ -390,9 +392,8 @@ a Mac app (.mac-app in tailwind.source.css); a browser keeps 14 px and the hand.
             document.getElementById('update-version').textContent = 'v' + data.latest;
             document.getElementById('current-version').textContent = 'v' + data.current;
             if (data.is_native && data.download_url) {
-                var dlBtn = document.getElementById('update-download-btn');
-                dlBtn.href = data.download_url;
-                dlBtn.classList.remove('hidden');
+                document.getElementById('update-download-btn').classList.remove('hidden');
+                pollDownload();
             } else {
                 document.getElementById('update-instructions-btn').classList.remove('hidden');
             }
@@ -400,12 +401,65 @@ a Mac app (.mac-app in tailwind.source.css); a browser keeps 14 px and the hand.
                 document.getElementById('update-toggle-notes').classList.remove('hidden');
                 document.getElementById('update-notes-content').innerHTML = AsoMarkdown.toHtml(data.release_notes);
             }
-            if (data.release_url) {
-                document.getElementById('update-release-link').href = data.release_url;
-            }
             document.getElementById('update-banner').classList.remove('hidden');
         }
         function failed() { errorLine.classList.remove('hidden'); }
+        // Download Update in the Mac app: RespectASO fetches the .dmg into Downloads itself and
+        // opens it in Finder (aso/update_download.py), so no browser tab opens.
+        var downloadUrl = '{% url "aso:update_download" %}';
+        var downloadBtn = document.getElementById('update-download-btn');
+        var downloadLine = document.getElementById('update-download-line');
+        var downloadPhase = 'idle';
+        function showDownload(s) {
+            downloadPhase = s.phase || 'idle';
+            downloadBtn.disabled = downloadPhase === 'downloading' || downloadPhase === 'checking';
+            downloadLine.classList.add('hidden');
+            if (downloadPhase === 'downloading') {
+                downloadBtn.textContent = s.waiting ? 'Waiting for the network…' : 'Downloading… ' + s.percent + '%';
+            } else if (downloadPhase === 'checking') {
+                downloadBtn.textContent = 'Checking the download…';
+            } else if (downloadPhase === 'ready') {
+                downloadBtn.textContent = 'Open installer';
+                downloadLine.textContent = 'Drag RespectASO into Applications, then this bar offers a restart.';
+                downloadLine.classList.remove('hidden');
+            } else {
+                downloadBtn.textContent = 'Download Update';
+                if (downloadPhase === 'failed' && s.error) {
+                    downloadLine.textContent = s.error;
+                    downloadLine.classList.remove('hidden');
+                }
+            }
+        }
+        function followDownload(s) {
+            showDownload(s);
+            if (downloadPhase === 'downloading' || downloadPhase === 'checking') setTimeout(pollDownload, 1000);
+            else if (downloadPhase === 'ready') setTimeout(watchInstalled, 5000);
+        }
+        function pollDownload() {
+            fetch(downloadUrl)
+                .then(function(r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+                .then(followDownload)
+                .catch(function() {});
+        }
+        // Once the new copy is in Applications, the bar turns into Restart RespectASO.
+        function watchInstalled() {
+            fetch(url)
+                .then(function(r) { return r.json(); })
+                .then(function(d) { if (d.installed && !d.update_available) render(d); else setTimeout(watchInstalled, 5000); })
+                .catch(function() { setTimeout(watchInstalled, 5000); });
+        }
+        downloadBtn.addEventListener('click', function() {
+            var post = {method: 'POST', headers: {'X-CSRFToken': '{{ csrf_token }}'}};
+            if (downloadPhase === 'ready') {
+                fetch(downloadUrl + 'open/', post);
+                return;
+            }
+            downloadBtn.disabled = true;
+            fetch(downloadUrl, post)
+                .then(function(r) { return r.json(); })
+                .then(followDownload)
+                .catch(function() { showDownload({phase: 'failed', error: 'The download could not start. Try again.'}); });
+        });
         // A page load that could not ask stays quiet: the next page asks again
         // (aso/update_check.py says when "Unable to check" is worth showing).
         fetch(url)
