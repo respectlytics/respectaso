@@ -906,7 +906,9 @@ def opportunity_reach(popularity, difficulty, country=None, app=None, app_rank=N
         position     the effective rank (whose taps the app can expect), rounded
         downloads    downloads a day at that rank, unrounded
         label        the short line under the score, e.g. "Calm Minutes: typically
-                     ~#40", or "Calm Minutes ranks #2" when its real rank is used
+                     ~#40", "Calm Minutes ranks #2" when its real rank is used, or
+                     "Calm Minutes ranks #11; similar apps typically rank ~#24"
+                     when it ranks without the keyword deciding
         tip          the hover: one short sentence (opportunity_tip)
         name         the app the rank belongs to, or None for a new app
         in_title     whether that app's title already carries the keyword
@@ -933,6 +935,12 @@ def opportunity_reach(popularity, difficulty, country=None, app=None, app_rank=N
     who_short = short_app_name(name) if (known or real_rank_decides) else "new app"
     if real_rank_decides:
         label = f"{who_short} ranks #{position}"
+    elif app_rank:
+        # Its own rank first, the typical one named as similar apps' (2026-12-21: "typically ~#24"
+        # was read as the app's rank while it ranked #11).
+        whose = f"{who_short} ranks" if who_short != "new app" else "Ranks"
+        label = (f"{whose} {rank_text(app_rank)}; similar apps typically rank "
+                 f"{'' if typical > 200 else '~'}{rank_text(typical)}")
     else:
         label = f"{who_short}: typically {'' if typical > 200 else '~'}{rank_text(typical)}"
 

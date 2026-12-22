@@ -1,0 +1,39 @@
+{% extends "aso/base.html" %}
+{% comment %}
+Keywords on Google Play with sample data (aso/play_preview.py keywords_context): the free edition,
+with the searches locked, and the Mac app before Google Play is connected.
+{% endcomment %}
+{% block title %}Keywords · RespectASO{% endblock %}
+{% block content %}
+<div class="w-full" data-keywords-store="google_play">
+    {% include "aso/partials/back_link.html" %}
+    <div class="mb-4 flex items-start justify-between gap-4">
+        <div class="min-w-0">
+            <h1 class="page-title">Keywords</h1>
+            <p class="page-lead">The searches that bring people to your Google Play page.</p>
+        </div>
+        <div class="page-controls">{% include "aso/partials/store_choice.html" with choices=preview.choices switch_id="keywords-store-switch" %}</div>
+    </div>
+    {% include "aso/partials/preview_hero.html" with cta=preview.cta %}
+    <section class="card-explainer p-6 select-none" aria-hidden="true" id="play-keywords-preview">
+        <div class="mb-4 flex items-start justify-between gap-4">
+            <h2 class="card-title">Your Google Play searches</h2>
+            <span class="inline-flex shrink-0 items-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-xs font-medium text-amber-200"><span class="h-1.5 w-1.5 rounded-full bg-amber-400"></span>{% if preview.locked %}Sample · searches locked{% else %}Sample{% endif %}</span>
+        </div>
+        <table class="w-full text-sm pointer-events-none">
+            <thead><tr class="border-b border-white/10 text-left text-xs text-slate-400"><th class="py-2 font-medium">Search</th><th class="w-28 py-2 text-right font-medium">Visitors</th><th class="w-28 py-2 text-right font-medium">Change</th><th class="w-28 py-2 text-right font-medium">Installed</th><th class="w-56 py-2 text-right font-medium">Your App Store rank</th></tr></thead>
+            <tbody>
+                {% for r in preview.rows %}
+                <tr class="border-b border-white/5">
+                    <td class="py-2.5"><span class="preview-term{% if preview.locked %} blur-sm{% endif %}">{{ r.term }}</span></td>
+                    <td class="py-2.5 text-right text-slate-100">{{ r.visitors }}</td>
+                    <td class="py-2.5 text-right {% if r.up %}text-emerald-300{% else %}text-red-300{% endif %}">{{ r.change }}</td>
+                    <td class="py-2.5 text-right text-slate-300">{{ r.installed }}</td>
+                    <td class="py-2.5 text-right">{% if r.rank %}<span class="text-slate-100">{{ r.rank }}</span>{% else %}<span class="btn-secondary {% if preview.locked %}pro-lock {% endif %}inline-flex py-1 text-xs opacity-80 pointer-events-none">Track on the App Store</span>{% endif %}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </section>
+</div>
+{% endblock %}

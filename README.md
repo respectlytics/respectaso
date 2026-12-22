@@ -59,6 +59,7 @@ Most ASO tools need accounts and API keys, and send your keyword research to the
 | **Store autopilot** | One click drafts your App Store page in every language from the keywords you track, applies it in App Store Connect after your approval, and never submits to App Review |
 | **Store results** | Proceeds in one currency, downloads, conversion, countries, sources and what each release and change did, for one app or all of them, with findings in plain sentences |
 | **Review replies** | Every review answered in the reviewer's language, written by you or drafted from your app's store page |
+| **Google Play** | Your Google Play apps beside the App Store: searches, store page, installs and earnings, reviews, app health and rivals, from your own Play Console |
 | **MCP server** | Claude, Cursor, VS Code and other assistants use all of it from the chat |
 
 <p align="center">

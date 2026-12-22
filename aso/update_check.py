@@ -11,10 +11,17 @@ from docs/development/STORE_AUTOPILOT_PLAN.md step 14:
   off macOS). No identifier, no stored random value. "Check now" adds
   ``manual=1`` so the server does not count that copy twice the same day.
 - Offline, the stored answer stands and no error shows. A call that got no
-  reply at all (no network, timeout), or any error status from the server
-  (it could not reach GitHub, or is not there yet), is tried again after
-  RETRY_AFTER_FAILURE_SECONDS; any other reply counts as that day's call.
-  Only Check now, or an unusable reply, reports an error.
+  reply at all (no network, timeout), any error status from the server (it
+  could not reach GitHub, or is not there yet), or a reply that is not ours
+  (a hotel network's sign-in page) is tried again after
+  RETRY_AFTER_FAILURE_SECONDS; only a usable answer counts as that day's call.
+- "Unable to check for updates" shows only when it matters to the person: after
+  Check now finds no answer, or when no answer has come for STALE_AFTER_DAYS
+  (the copy may be missing updates). A page load never shows it for one failed
+  call (owner, 2026-12-18: no banner at the wrong time).
+- The bar offers a version only when the person can get it: the Mac app needs
+  the release's .dmg, so a release published before its .dmg is attached is
+  not offered yet.
 
 The server answers ``{"version", "release_url", "download_url", "notes"}``.
 Whether that version is newer is decided here, on every read, against the
@@ -32,11 +39,12 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 from django.conf import settings
 
+from . import desktop_bridge
 from .copy_rules import no_long_dash
 from .user_agent import user_agent
 
@@ -45,6 +53,7 @@ logger = logging.getLogger(__name__)
 UPDATE_URL = "https://respectaso.com/api/app/latest/"
 REQUEST_TIMEOUT_SECONDS = 5
 RETRY_AFTER_FAILURE_SECONDS = 60 * 60
+STALE_AFTER_DAYS = 7
 STATE_FILENAME = "update_check.json"
 
 
@@ -112,6 +121,16 @@ def _today() -> str:
     return datetime.now(UTC).date().isoformat()
 
 
+def _stale(state: dict) -> bool:
+    """No usable answer for STALE_AFTER_DAYS, counted from the last usable answer or, without one,
+    from the first check. A state written before these days were kept is never stale."""
+    since = state.get("ok_on") or state.get("first_check")
+    try:
+        return (date.fromisoformat(_today()) - date.fromisoformat(since)).days >= STALE_AFTER_DAYS
+    except (TypeError, ValueError):
+        return False
+
+
 # ── The call ─────────────────────────────────────────────────────────────
 
 
@@ -149,7 +168,7 @@ def _fetch(manual: bool):
     outcome is "ok", "answered" (a 200 reply without a usable answer) or
     "unreached" (no reply at all, or any error status: the same wait for us).
     """
-    url = f"{UPDATE_URL}?{urllib.parse.urlencode(query(manual))}"
+    url = f"{_update_url()}?{urllib.parse.urlencode(query(manual))}"
     request = urllib.request.Request(
         url, headers={"User-Agent": user_agent(), "Accept": "application/json"},
     )
@@ -170,31 +189,45 @@ def _fetch(manual: bool):
     return answer, ("ok" if answer else "answered")
 
 
+def _update_url() -> str:
+    """UPDATE_URL; a development copy (DEBUG) may name a sample server in RESPECTASO_UPDATE_URL,
+    so every state of the bar can be tried on real pages without asking respectaso.com."""
+    sample = os.environ.get("RESPECTASO_UPDATE_URL", "").strip()
+    return sample if sample and settings.DEBUG else UPDATE_URL
+
+
 def _is_newer(latest: str, current: str) -> bool:
-    try:
-        return [int(x) for x in latest.split(".")] > [int(x) for x in current.split(".")]
-    except ValueError:
-        return False
+    new, now = desktop_bridge.version_key(latest), desktop_bridge.version_key(current)
+    return new is not None and now is not None and new > now
 
 
-def _payload(answer: dict | None, error: bool = True) -> dict:
-    """What the page renders, from a stored or fresh answer. Without an
-    answer it carries ``error`` unless ``error`` is False (offline: quiet)."""
+def _payload(answer: dict | None, error: bool = False) -> dict:
+    """What the page renders, from a stored or fresh answer, with ``error`` when the caller says
+    "Unable to check" is worth showing (check_for_update decides when).
+
+    ``installed`` names a newer version already installed over this running
+    copy (the update was installed while it ran in the menu bar): the bar
+    then offers Restart, never the download of what is already installed."""
     current = settings.VERSION
+    installed = desktop_bridge.newer_installed(current)
     payload = {
         "update_available": False,
         "current": current,
+        "installed": installed,
         "is_native": getattr(settings, "IS_NATIVE_APP", False),
     }
     if answer:
+        is_native = payload["is_native"]
         payload.update({
-            "update_available": _is_newer(answer["version"], current),
+            # The Mac app installs from the .dmg: without one there is nothing to offer yet.
+            "update_available": _is_newer(answer["version"], installed or current)
+            and bool(answer["download_url"] or not is_native),
             "latest": answer["version"],
             "release_url": answer["release_url"],
             "download_url": answer["download_url"],
             "release_notes": no_long_dash(answer["notes"]),
         })
-    elif error:
+    if error:
         payload["error"] = "unavailable"
     return payload
 
@@ -209,17 +242,21 @@ def check_for_update(force: bool = False) -> dict:
     global _retry_after
     with _lock:
         state = _load_state()
+        first = "first_check" not in state
+        state.setdefault("first_check", _today())
         stored = _clean_answer(state.get("answer"))
         if not force:
             if state.get("date") == _today():
-                return _payload(stored)
+                return _payload(stored, error=_stale(state))
             if _retry_after is not None and time.monotonic() < _retry_after:
-                return _payload(stored, error=False)
-        answer, outcome = _fetch(manual=force)
-        if outcome == "unreached":
+                return _payload(stored, error=_stale(state))
+        answer, _ = _fetch(manual=force)
+        if not answer:
+            # Not ours or not reached: the stored answer stands, quietly, and the call is tried again.
             _retry_after = time.monotonic() + RETRY_AFTER_FAILURE_SECONDS
-            return _payload(stored, error=force)
+            if first:
+                _save_state(state)
+            return _payload(stored, error=force or _stale(state))
         _retry_after = None
-        kept = answer or stored
-        _save_state({"date": _today(), "answer": kept})
-        return _payload(kept)
+        _save_state({**state, "date": _today(), "answer": answer, "ok_on": _today()})
+        return _payload(answer)

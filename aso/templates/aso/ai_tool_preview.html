@@ -1,7 +1,8 @@
 {% extends "aso/base.html" %}
 {% load aso_tags %}
 {% comment %}
-AI Researcher, AI Competitor or the ASO Simulator without Pro
+AI Researcher, AI Competitor or the ASO Simulator without Pro, or with Pro
+before any AI is chosen (state setup_ai: readable, leading to the AI settings)
 (docs/development/PRO_PREVIEWS_PLAN.md): the real result page with sample
 results, the keywords locked, the feature's promise and two clear buttons,
 at the top, over the sample table and at the bottom. Context comes from
@@ -28,7 +29,7 @@ control: what looks clickable in the sample is a span.
     <div class="mb-3 flex items-center justify-between gap-4">
         <span class="inline-flex items-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-xs font-medium text-amber-200">
             <span class="h-1.5 w-1.5 rounded-full bg-amber-300"></span>
-            Preview with sample data · keywords locked
+            {% if locked %}Preview with sample data · keywords locked{% else %}Sample{% endif %}
         </span>
         <span class="text-xs text-slate-400">The real page looks like this, with your own results.</span>
     </div>
@@ -36,7 +37,7 @@ control: what looks clickable in the sample is a span.
     <div class="space-y-4 select-none">
     {% if feature == "simulator" %}
         {% with s=sample.simulator %}
-        <section class="card p-4">
+        <section class="card-explainer p-4">
             <div class="grid grid-cols-2 gap-4">
                 <div class="flex items-center gap-4">
                     <div class="relative h-16 w-16 shrink-0">
@@ -72,15 +73,15 @@ control: what looks clickable in the sample is a span.
             <dl class="mt-4 grid grid-cols-[7rem_1fr] gap-x-4 gap-y-2 text-sm">
                 <dt class="text-slate-400">Title</dt><dd class="text-white">{{ s.title }}</dd>
                 <dt class="text-slate-400">Subtitle</dt><dd class="text-white">{{ s.subtitle }}</dd>
-                <dt class="text-slate-400">Keyword field</dt><dd class="font-mono text-white blur-sm">{{ s.keyword_field }}</dd>
+                <dt class="text-slate-400">Keyword field</dt><dd class="font-mono text-white{% if locked %} blur-sm{% endif %}">{{ s.keyword_field }}</dd>
             </dl>
         </section>
         {% endwith %}
     {% else %}
-        {% include "aso/partials/verdict_card.html" with verdict=sample.verdict listing=sample.listing simulate_url="" competitor_name=sample.competitor_name locked=True %}
+        {% include "aso/partials/verdict_card.html" with verdict=sample.verdict listing=sample.listing simulate_url="" competitor_name=sample.competitor_name locked=True readable=readable %}
     {% endif %}
 
-        <section class="card relative overflow-hidden">
+        <section class="card-explainer relative overflow-hidden">
             <div class="flex items-center justify-between px-4 pt-4">
                 <h2 class="card-title">Keywords</h2>
                 <span class="text-xs text-slate-400">{{ sample.rows|length }} of {{ sample.verdict.total }} sample keywords</span>
@@ -99,7 +100,7 @@ control: what looks clickable in the sample is a span.
                 <tbody>
                     {% for row in sample.rows %}
                     <tr class="border-b border-white/5">
-                        <td class="px-4 py-2.5"><span class="preview-term blur-sm font-medium text-white">{{ row.keyword }}</span></td>
+                        <td class="px-4 py-2.5"><span class="preview-term{% if locked %} blur-sm{% endif %} font-medium text-white">{{ row.keyword }}</span></td>
                         <td class="px-3 py-2.5 text-center font-semibold text-purple-400">{{ row.popularity }}</td>
                         <td class="px-3 py-2.5 text-center text-slate-200">{{ row.difficulty }}</td>
                         <td class="bg-cyan-500/5 px-3 py-2.5 text-center font-semibold text-cyan-300">{{ row.opportunity }}</td>
@@ -109,7 +110,7 @@ control: what looks clickable in the sample is a span.
                     {% endfor %}
                 </tbody>
             </table>
-            <div class="pointer-events-none absolute inset-x-0 bottom-0 h-56 bg-gradient-to-t from-[#1e293b] via-[#1e293b]/90 to-transparent"></div>
+            <div class="pointer-events-none absolute inset-x-0 bottom-0 h-56 bg-gradient-to-t from-[#2a2723] via-[#2a2723]/90 to-transparent"></div>
             <div class="absolute inset-x-0 bottom-6 flex justify-center px-4">
                 <div class="flex flex-wrap items-center gap-4 rounded-xl border border-white/10 bg-slate-900 px-4 py-3 shadow-xl">
                     <p class="text-sm font-medium text-white">{{ cta.table_line }}</p>

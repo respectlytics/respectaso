@@ -20,10 +20,16 @@ _settings_text = (BASE_DIR / "core" / "settings.py").read_text()
 _version_match = re.search(r'^VERSION\s*=\s*["\']([^"\']+)["\']', _settings_text, re.MULTILINE)
 VERSION = _version_match.group(1) if _version_match else "0.0.0"
 
+# The open-source edition has no aso_pro, licensing or MCP server: its build
+# leaves their files out. Pro's build still stops on any missing file.
+PRO = (BASE_DIR / "aso_pro" / "__init__.py").exists()
+
+# Packages only Pro installs: the AI providers' SDKs and the MCP server.
+PRO_IMPORTS = ["openai", "anthropic", "google.genai", "httpx2", "fastmcp", "mcp"]
+
 shared_datas = [
     # Django templates
     (str(BASE_DIR / "aso" / "templates"), "aso/templates"),
-    (str(BASE_DIR / "aso_pro" / "templates"), "aso_pro/templates"),
     # Static assets
     (str(BASE_DIR / "static"), "static"),
     (str(BASE_DIR / "staticfiles"), "staticfiles"),
@@ -31,12 +37,16 @@ shared_datas = [
     (str(BASE_DIR / "aso" / "templatetags"), "aso/templatetags"),
     # Django migrations
     (str(BASE_DIR / "aso" / "migrations"), "aso/migrations"),
-    (str(BASE_DIR / "aso_pro" / "migrations"), "aso_pro/migrations"),
     # Core files
     (str(BASE_DIR / "core"), "core"),
-    # Licensing — Ed25519 public key must be alongside validator.py
-    (str(BASE_DIR / "licensing" / "public_key.pem"), "licensing"),
-] + copy_metadata("fastmcp")
+]
+if PRO:
+    shared_datas += [
+        (str(BASE_DIR / "aso_pro" / "templates"), "aso_pro/templates"),
+        (str(BASE_DIR / "aso_pro" / "migrations"), "aso_pro/migrations"),
+        # Licensing — Ed25519 public key must be alongside validator.py
+        (str(BASE_DIR / "licensing" / "public_key.pem"), "licensing"),
+    ] + copy_metadata("fastmcp")
 
 # Our own packages go in whole, found by walking their files rather than
 # listed by hand. Django reaches some modules only through dotted strings in
@@ -101,6 +111,8 @@ def _require_own_modules(analysis):
 GUI_ONLY_MODULES = [
     "desktop",
     "desktop.mac_integration",
+    "desktop.native_chrome",
+    "Quartz",
     "ServiceManagement",
     "UserNotifications",
 ]
@@ -120,19 +132,11 @@ shared_hiddenimports = [
         "whitenoise.middleware",
         "dotenv",
         "certifi",
-        # Third-party LLM SDKs
-        "openai",
-        "anthropic",
-        "google.genai",
         "jwt",
         "cryptography",
         "cryptography.hazmat.primitives.asymmetric.ed25519",
         "cryptography.hazmat.primitives.serialization",
-        "httpx2",
-        # MCP server
-        "fastmcp",
-        "mcp",
-    ] + OWN_MODULES
+    ] + (PRO_IMPORTS if PRO else []) + OWN_MODULES
 
 a = Analysis(
     [str(BASE_DIR / "desktop" / "main.py")],
@@ -174,60 +178,61 @@ exe = EXE(
 )
 
 # --- MCP CLI binary (no GUI, stdio transport) ---
+# The MCP server is Pro: the open-source edition has no desktop/mcp_entry.py
+# (scripts/sync_to_public.py leaves it out), so its build makes the app alone.
+HAS_MCP = (BASE_DIR / "desktop" / "mcp_entry.py").is_file()
 
-mcp_a = Analysis(
-    [str(BASE_DIR / "desktop" / "mcp_entry.py")],
-    pathex=[str(BASE_DIR)],
-    binaries=[],
-    datas=shared_datas,
-    hiddenimports=shared_hiddenimports,
-    hookspath=[],
-    hooksconfig={},
-    runtime_hooks=[],
-    excludes=["pywebview"],     # MCP binary does not need the GUI toolkit
-    win_no_prefer_redirects=False,
-    win_private_assemblies=False,
-    cipher=block_cipher,
-    noarchive=False,
-)
+if HAS_MCP:
+    mcp_a = Analysis(
+        [str(BASE_DIR / "desktop" / "mcp_entry.py")],
+        pathex=[str(BASE_DIR)],
+        binaries=[],
+        datas=shared_datas,
+        hiddenimports=shared_hiddenimports,
+        hookspath=[],
+        hooksconfig={},
+        runtime_hooks=[],
+        excludes=["pywebview"],     # MCP binary does not need the GUI toolkit
+        win_no_prefer_redirects=False,
+        win_private_assemblies=False,
+        cipher=block_cipher,
+        noarchive=False,
+    )
 
-_require_own_modules(mcp_a)
+    _require_own_modules(mcp_a)
 
-# De-duplicate shared binaries/datas between GUI and MCP analyses
-for d in a.datas:
-    if d not in mcp_a.datas:
-        mcp_a.datas.append(d)
-MERGE((a, "RespectASO", "RespectASO"), (mcp_a, "respectaso-mcp", "respectaso-mcp"))
+    # De-duplicate shared binaries/datas between GUI and MCP analyses
+    for d in a.datas:
+        if d not in mcp_a.datas:
+            mcp_a.datas.append(d)
+    MERGE((a, "RespectASO", "RespectASO"), (mcp_a, "respectaso-mcp", "respectaso-mcp"))
 
-mcp_pyz = PYZ(mcp_a.pure, mcp_a.zipped_data, cipher=block_cipher)
+    mcp_pyz = PYZ(mcp_a.pure, mcp_a.zipped_data, cipher=block_cipher)
 
-mcp_exe = EXE(
-    mcp_pyz,
-    mcp_a.scripts,
-    [],
-    exclude_binaries=True,
-    name="respectaso-mcp",
-    debug=False,
-    bootloader_ignore_signals=False,
-    strip=False,
-    upx=True,
-    console=True,                # CLI binary — needs console for stdio
-    disable_windowed_traceback=False,
-    argv_emulation=False,
-    target_arch=None,
-    codesign_identity=None,
-    entitlements_file=str(BASE_DIR / "desktop" / "entitlements.plist"),
-)
+    mcp_exe = EXE(
+        mcp_pyz,
+        mcp_a.scripts,
+        [],
+        exclude_binaries=True,
+        name="respectaso-mcp",
+        debug=False,
+        bootloader_ignore_signals=False,
+        strip=False,
+        upx=True,
+        console=True,                # CLI binary — needs console for stdio
+        disable_windowed_traceback=False,
+        argv_emulation=False,
+        target_arch=None,
+        codesign_identity=None,
+        entitlements_file=str(BASE_DIR / "desktop" / "entitlements.plist"),
+    )
+
+collected = [exe, a.binaries, a.zipfiles, a.datas]
+if HAS_MCP:
+    collected = [exe, mcp_exe, a.binaries, mcp_a.binaries, a.zipfiles, mcp_a.zipfiles, a.datas, mcp_a.datas]
 
 coll = COLLECT(
-    exe,
-    mcp_exe,
-    a.binaries,
-    mcp_a.binaries,
-    a.zipfiles,
-    mcp_a.zipfiles,
-    a.datas,
-    mcp_a.datas,
+    *collected,
     strip=False,
     upx=True,
     upx_exclude=[],

@@ -1,6 +1,8 @@
 {% load static aso_tags %}
 <!DOCTYPE html>
-<html lang="en" class="text-[14px] [color-scheme:dark]">
+{% comment %}The Mac app reads at the Mac's own size, 13 pt, with the arrow pointer of
+a Mac app (.mac-app in tailwind.source.css); a browser keeps 14 px and the hand.{% endcomment %}
+<html lang="en" class="{% if IS_NATIVE_APP %}mac-app text-[13px]{% else %}text-[14px]{% endif %} [color-scheme:dark]">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -46,8 +48,9 @@
     </script>
 
     {% comment %}The top bar, then the notices under it; nothing is ever placed
-    above the top bar (docs/development/APP_SHELL_PLAN.md).{% endcomment %}
-    {% include "aso/partials/top_bar.html" %}
+    above the top bar (docs/development/APP_SHELL_PLAN.md). In the Mac app the
+    native toolbar stands in for it (aso/desktop_bridge.py, chrome).{% endcomment %}
+    {% if native_chrome %}{% include "aso/partials/native_chrome.html" %}{% else %}{% include "aso/partials/top_bar.html" %}{% endif %}
     {% include "aso/partials/notices.html" %}
     <script src="{% static 'js/popularity-banner.js' %}"></script>
 
@@ -63,9 +66,13 @@
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
                             </svg>
                         </div>
-                        <p class="text-sm text-slate-300">
+                        <p id="update-available-text" class="text-sm text-slate-300">
                             <span class="text-purple-300 font-medium">RespectASO <span id="update-version"></span></span> is available
                             <span class="text-slate-400">(you're on <span id="current-version"></span>)</span>
+                        </p>
+                        <p id="update-installed-text" class="hidden text-sm text-slate-300">
+                            <span class="text-purple-300 font-medium">RespectASO <span id="installed-version"></span></span> is installed
+                            <span class="text-slate-400">(this window still runs <span id="running-version"></span>)</span>
                         </p>
                     </div>
                     <div class="flex items-center gap-2 flex-shrink-0">
@@ -73,6 +80,9 @@
                                 class="link text-xs inline-flex items-center gap-1 hidden">
                             What's new
                             <svg class="w-3 h-3 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                        </button>
+                        <button type="button" id="update-restart-btn" class="btn-primary hidden whitespace-nowrap">
+                            Restart RespectASO
                         </button>
                         <a id="update-download-btn" href="#" target="_blank" rel="noopener"
                            class="btn-primary hidden whitespace-nowrap">
@@ -117,7 +127,7 @@
 
     <!-- Custom Modal System -->
     <div id="custom-modal-overlay" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.6); backdrop-filter:blur(4px); -webkit-backdrop-filter:blur(4px); z-index:99999; justify-content:center; align-items:center; padding:1rem;">
-        <div id="custom-modal-box" style="background:#1e293b; border:1px solid rgba(255,255,255,0.1); border-radius:1rem; box-shadow:0 25px 50px -12px rgba(0,0,0,0.5); max-width:28rem; width:100%; transform:scale(0.95); opacity:0; transition:transform 0.2s ease, opacity 0.2s ease;">
+        <div id="custom-modal-box" style="background:#243147; border:1px solid #40526e; border-radius:1rem; box-shadow:0 25px 50px -12px rgba(0,0,0,0.5); max-width:28rem; width:100%; transform:scale(0.95); opacity:0; transition:transform 0.2s ease, opacity 0.2s ease;">
             <!-- Icon -->
             <div style="padding:1.5rem 0 0.5rem; display:flex; justify-content:center;">
                 <div id="custom-modal-icon-wrap" style="width:3rem; height:3rem; border-radius:9999px; display:flex; align-items:center; justify-content:center;">
@@ -363,7 +373,19 @@
         var errorLine = document.getElementById('update-check-error');
         function render(data) {
             errorLine.classList.add('hidden');
-            if (data.error) { errorLine.classList.remove('hidden'); return; }
+            // "Unable to check" sits under the bar: a week without an answer still shows the update it last knew.
+            if (data.error) errorLine.classList.remove('hidden');
+            if (data.installed && !data.update_available) {
+                // A newer version was installed while this one kept running in the
+                // menu bar: offer Restart, never the download of what is installed.
+                document.getElementById('installed-version').textContent = 'v' + data.installed;
+                document.getElementById('running-version').textContent = 'v' + data.current;
+                document.getElementById('update-available-text').classList.add('hidden');
+                document.getElementById('update-installed-text').classList.remove('hidden');
+                document.getElementById('update-restart-btn').classList.remove('hidden');
+                document.getElementById('update-banner').classList.remove('hidden');
+                return;
+            }
             if (!data.update_available) return;
             document.getElementById('update-version').textContent = 'v' + data.latest;
             document.getElementById('current-version').textContent = 'v' + data.current;
@@ -384,10 +406,28 @@
             document.getElementById('update-banner').classList.remove('hidden');
         }
         function failed() { errorLine.classList.remove('hidden'); }
+        // A page load that could not ask stays quiet: the next page asks again
+        // (aso/update_check.py says when "Unable to check" is worth showing).
         fetch(url)
-            .then(function(r) { return r.json(); })
+            .then(function(r) { if (!r.ok) throw new Error(r.status); return r.json(); })
             .then(render)
-            .catch(failed);
+            .catch(function() {});
+        document.getElementById('update-restart-btn').addEventListener('click', function() {
+            var button = this;
+            button.disabled = true;
+            button.textContent = 'Restarting…';
+            fetch('{% url "aso:restart_to_update" %}', {method: 'POST', headers: {'X-CSRFToken': '{{ csrf_token }}'}})
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    if (data.started) return;
+                    button.disabled = false;
+                    button.textContent = 'Restart RespectASO';
+                })
+                .catch(function() {
+                    button.disabled = false;
+                    button.textContent = 'Restart RespectASO';
+                });
+        });
         document.getElementById('update-check-now').addEventListener('click', function() {
             fetch(url, {method: 'POST', headers: {'X-CSRFToken': '{{ csrf_token }}'}})
                 .then(function(r) { return r.json(); })

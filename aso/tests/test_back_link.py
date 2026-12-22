@@ -132,3 +132,52 @@ class AJumpLeadsBackTest(TestCase):
         self.assertIn("url.searchParams.set('back', here());", script)
         tabs = (base / "aso/templates/aso/partials/section_tabs.html").read_text()
         self.assertEqual(tabs.count("<nav "), 3)
+
+
+class EveryPageOfASectionIsKnownTest(TestCase):
+    """A page a section's tabs or the toolbar open has its name, so a jump to it and from it
+    says "Back to ..." (owner, 2026-12-16: Google Play's Rival Tracker had no way back)."""
+
+    def test_every_page_of_a_section_has_a_name_and_a_place(self):
+        from aso import back_link
+        from aso.context_processors import NAV_SECTIONS
+
+        missing = sorted(name for names in NAV_SECTIONS.values() for name in names
+                         if name not in back_link.PAGE_NAMES
+                         or (name not in back_link.TOP_LEVEL and name not in back_link.BACK))
+        self.assertEqual(missing, [])
+
+    def test_a_page_opened_from_its_own_child_has_no_way_back_to_it(self):
+        # Setup's "Open Rival Tracker" is a return: Rival Tracker and setup led back to each
+        # other for ever (2026-12-16).
+        from django.test import RequestFactory
+
+        from aso import back_link
+
+        if not PRO:
+            self.skipTest("Rival Tracker is Pro")
+        request = RequestFactory().get(reverse("aso_pro:rival_tracker"),
+                                       {"back": f"{reverse('aso_pro:rival_setup')}?app=1"})
+        from django.urls import resolve
+
+        request.resolver_match = resolve(reverse("aso_pro:rival_tracker"))
+        request.session = {}
+        self.assertIsNone(back_link.back_link(request))
+
+
+class ComingBackIsNoNewOriginTest(TestCase):
+    """Settings, then a page opened from it, then Back: Settings is where the reader started, so it
+    keeps its own way back and never offers one to the page just left (owner, 2026-12-19)."""
+
+    def get(self, name, referer):
+        return self.client.get(reverse(name), HTTP_REFERER=referer).content.decode()
+
+    def test_back_from_a_page_opened_here_keeps_the_way_back_this_page_had(self):
+        settings = reverse("aso:settings_popularity")
+        self.get("aso:settings_popularity", "http://testserver" + reverse("aso:opportunity"))
+        came_back = self.get("aso:settings_popularity", f"http://testserver{reverse('aso:dashboard')}?back={settings}")
+        self.assertEqual(back(came_back), (reverse("aso:opportunity"), "Countries"))
+
+    def test_a_page_reached_without_a_way_back_here_is_still_an_origin(self):
+        html = self.get("aso:settings_popularity", f"http://testserver{reverse('aso:dashboard')}?back=/methodology/")
+        self.assertEqual(back(html), (f"{reverse('aso:dashboard')}?back=/methodology/", "Keywords"))

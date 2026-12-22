@@ -229,6 +229,20 @@ class ReferenceTest(SimpleTestCase):
                     self.assertNotIn(part, captured["reference"])
                     self.assertNotIn(part, captured["report"])
 
+    def test_another_systems_own_answer_is_in_the_report_without_secrets(self):
+        # A store's error carries its own code and detail (aso_pro ASCError, PlayError): both are in
+        # the report, through the same filter.
+        for name, secret in SECRETS.items():
+            with self.subTest(name=name):
+                exc = self.raised(ValueError("refused"))
+                exc.apple_code, exc.detail, exc.reasons = "NOT_AUTHORIZED", f"Key {secret} expired.", ("one", "two")
+                text = error_report.report(exc)
+                self.assertIn("Answer code: NOT_AUTHORIZED", text)
+                self.assertIn("Answer: Key ", text)
+                self.assertIn("Reasons: one, two", text)
+                for part in _secret_parts(secret):
+                    self.assertNotIn(part, text)
+
     def test_on_screen_has_no_long_dash(self):
         exc = self.raised(ValueError("a — b – c"))
         self.assertNotRegex(error_report.on_screen(exc), "[–—]")

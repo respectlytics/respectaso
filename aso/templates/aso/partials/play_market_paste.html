@@ -1,0 +1,7 @@
+{% comment %}A Google Play link for one row of the Worth it? table (play_market_body.html): opened by its "Paste" button.{% endcomment %}
+<form class="mt-2 hidden items-center gap-2" data-market-paste-form="{{ id }}">
+    <label class="sr-only" for="paste-{{ id }}">Google Play link for {{ name }}</label>
+    <input id="paste-{{ id }}" type="text" class="min-w-0 flex-1 rounded-lg border border-white/15 bg-slate-900 px-2.5 py-1.5 text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-purple-500" placeholder="The app's Google Play link" autocomplete="off" spellcheck="false">
+    <button type="submit" class="btn-secondary py-1 text-sm">Save</button>
+</form>
+<p class="mt-1 hidden text-xs text-red-300" data-market-error="{{ id }}" role="status"></p>

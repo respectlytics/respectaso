@@ -28,9 +28,12 @@ CENTRED_ALLOWED = {
     "aso/templates/aso/partials/error_card.html": "an error stands alone, centred in its room",
     "aso/templates/aso/dashboard.html": "the first-run welcome card, centred in the empty page",
     "aso/templates/aso/store_preview.html": "the sample picture inside the preview card",
+    "aso/templates/aso/play_store_preview.html": "the sample review inside the preview card",
     "aso/templates/aso/partials/store_pages_picture.html": "a drawing keeps its own size",
     "aso_pro/templates/aso_pro/store/results.html": "the one line of an empty state",
     "aso_pro/templates/aso_pro/store/results_all.html": "the one line of an empty state",
+    "aso_pro/templates/aso_pro/store/results_play.html": "the one line of an empty state",
+    "aso_pro/templates/aso_pro/store/results_both.html": "the one line of an empty state",
     "aso_pro/templates/aso_pro/store/how.html": "the step's sentence under its drawing",
 }
 CENTRED = re.compile(r'class="[^"]*(?:\bmx-auto\b[^"]*\bmax-w-[\w\[\]]+|\bmax-w-[\w\[\]]+[^"]*\bmx-auto\b)[^"]*"')

@@ -14,15 +14,18 @@ Free-tier module: no aso_pro imports, no network, no database.
 """
 
 from . import pro_preview_words
-from .pro_preview_words import STATE_EXPIRED, STATE_FREE, STATE_UNLICENSED
+from .pro_preview_words import STATE_EXPIRED, STATE_FREE, STATE_SETUP_AI, STATE_UNLICENSED
 
 STATES = (STATE_FREE, STATE_UNLICENSED, STATE_EXPIRED)
+# Pro with no AI chosen and nothing run yet (owner, 2026-12-19): the same sample, readable, with the
+# way to choose an AI instead of an empty form that cannot run.
+SETUP_STATES = (STATE_SETUP_AI,)
 FEATURES = ("researcher", "competitor", "simulator")
 
 TITLES = {
-    "researcher": ("AI Niche Researcher", "Type a keyword. Get the best keywords in its niche and a title that targets them."),
-    "competitor": ("AI Competitor Analyzer", "Pick any app. See which of its keywords your app can win."),
-    "simulator": ("ASO Score Simulator", "Score your title, subtitle and keywords before you ship them."),
+    "researcher": ("AI Niche Researcher", "Type a keyword. Get the best App Store keywords in its niche and a title that targets them."),
+    "competitor": ("AI Competitor Analyzer", "Pick any App Store app. See which of its keywords your app can win."),
+    "simulator": ("ASO Score Simulator", "Try your own App Store title, subtitle and keywords, and see the score before you ship."),
 }
 
 # (keyword, popularity, difficulty, opportunity, downloads at #1 as the table
@@ -80,13 +83,13 @@ def state_of(request=None) -> str:
     return pro_preview_words.buying_state()
 
 
-def context(feature: str, state: str, *, license_url: str | None = None) -> dict:
+def context(feature: str, state: str, *, license_url: str | None = None, setup_url: str | None = None) -> dict:
     """Template context for aso/ai_tool_preview.html."""
     from .scoring import classification_legend
 
     if feature not in FEATURES:
         raise ValueError(f"unknown feature: {feature!r}")
-    if state not in STATES:
+    if state not in STATES + SETUP_STATES:
         raise ValueError(f"unknown preview state: {state!r}")
     title, lead = TITLES[feature]
     competitor = feature == "competitor"
@@ -114,7 +117,10 @@ def context(feature: str, state: str, *, license_url: str | None = None) -> dict
         "state": state,
         "page_title": title,
         "page_lead": lead,
-        "cta": pro_preview_words.cta(feature, state, license_url),
+        "cta": pro_preview_words.cta(feature, state, license_url, setup_url=setup_url),
+        # Blurred only where Pro is what is missing; with Pro, the sample reads as a sample.
+        "locked": state != STATE_SETUP_AI,
+        "readable": state == STATE_SETUP_AI,
         "sample": sample,
         "chips": classification_legend(),
     }

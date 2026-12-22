@@ -193,6 +193,7 @@ MONO_ALLOWED = {
     "aso_pro/templates/aso_pro/_includes/suggested_metadata.html": (1, "the suggested keyword field (a comma list)"),
     "aso_pro/templates/aso_pro/settings_ai.html": (1, "an example model ID to type"),
     "aso_pro/templates/aso_pro/settings_asc.html": (6, "the issuer ID example, key IDs and key file names"),
+    "aso_pro/templates/aso_pro/settings_play.html": (2, "the account's address and the reports address"),
     "aso_pro/templates/aso_pro/settings_license.html": (1, "the license ID"),
     "aso_pro/templates/aso_pro/simulator.html": (2, "the scored and the source keyword field (comma lists)"),
     "static/js/ai-tabs-shared.js": (1, "a failure's code location"),

@@ -16,14 +16,16 @@ from .links import PRICING_URL, PRO_PAGE_URL, RENEW_URL
 STATE_FREE = "free"                # the free edition: Pro needs the Mac app
 STATE_UNLICENSED = "unlicensed"    # the Mac app without a license key
 STATE_EXPIRED = "expired"          # the license has ended
+STATE_SETUP_AI = "setup_ai"        # Pro, with no AI chosen yet and nothing run: the sample, and where to choose one
 
 
 HEADLINES = {
-    "researcher": "See the best keywords in any niche, and a title that targets them",
-    "competitor": "See which of a rival's keywords your app can win",
-    "simulator": "Know what a new title will bring before you ship it",
-    "top_terms": "See what people search for this week",
-    "rival_tracker": "Know the day a rival passes you",
+    "researcher": "See the best App Store keywords in any niche, and a title that targets them",
+    "competitor": "See which of a rival's App Store keywords your app can win",
+    "simulator": "Know what a new App Store title will bring before you ship it",
+    "top_terms": "See what people search for on the App Store this week",
+    "google_play": "See how your App Store rivals do on Google Play",
+    "rival_tracker": "Know the day a rival passes you on the App Store",
     "store": "Get found in more searches on the App Store, and see what each change did",
     "apps": "See each app's downloads, proceeds and what to do next",
 }
@@ -34,6 +36,9 @@ SETTINGS = {
     "asc": ("See your sales, reviews and store drafts from App Store Connect",
             "Connected. RespectASO Pro shows the results in Apps and Store.",
             "RespectASO Pro uses this connection in Apps and Store."),
+    "play": ("See your installs, reviews and store drafts from Google Play",
+             "Connected. RespectASO Pro shows the results in Apps and Store.",
+             "RespectASO Pro uses this connection in Apps and Store."),
     "ai": ("Let your AI find keywords and draft your store page",
            "Your AI is set up. RespectASO Pro puts it to work.",
            "RespectASO Pro uses the AI you choose here."),
@@ -82,12 +87,24 @@ def settings_cta(page: str, *, ready: bool, license_url: str | None = None) -> d
     return {**words, "headline": headline, "body": body, "video_url": "", "band": ready}
 
 
-def cta(feature: str, state: str, license_url: str | None = None, *, needs_apple: bool = False) -> dict:
+def cta(feature: str, state: str, license_url: str | None = None, *, needs_apple: bool = False,
+        setup_url: str | None = None) -> dict:
     """The hero, the buttons and the line over the locked table, for one
     feature in one buying state. ``needs_apple``: the feature also needs a
-    free Apple Ads connection (Top Terms), which the line says."""
+    free Apple Ads connection (Top Terms), which the line says. STATE_SETUP_AI
+    (Pro, no AI chosen yet) leads to ``setup_url``, the AI settings, in the
+    sky of every other connection a sample asks for (owner, 2026-12-19)."""
     extra = " and a free Apple Ads connection" if needs_apple else ""
     common = {"headline": HEADLINES[feature], "video_url": VIDEOS.get(feature, "")}
+    if state == STATE_SETUP_AI:
+        return {
+            **common,
+            "body": "A sample result. Choose an AI once to get your own results here.",
+            "primary_label": "Set up AI…", "primary_url": setup_url or "",
+            "primary_external": False, "primary_tone": "sky",
+            "secondary_label": "", "secondary_url": "",
+            "table_line": "Choose an AI to get your own results here.",
+        }
     if state == STATE_FREE:
         return {
             **common,

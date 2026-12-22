@@ -1,11 +1,11 @@
 """The Apps page's "Get set up" strip (docs/development/DAILY_USE_PLAN.md, step 3.7a).
 
 One row of tiles says everything RespectASO can be connected to and which of
-it is missing: the Pro license, App Store Connect, the AI provider, Apple Ads
-and the Mac notifications. Every tile that applies is drawn, so a person sees all
+it is missing: the Pro license, App Store Connect, Google Play, the AI provider,
+Apple Ads and the Mac notifications. Every tile that applies is drawn, so a person sees all
 that is missing at once, never one thing at a time (the owner, 2026-11-17).
 
-The Pro build says how its three tiles stand through ``pro_states``;
+The Pro build says how its four tiles stand through ``pro_states``;
 without it, or without a licence, they are locked.
 
 Free-tier module: no aso_pro imports.
@@ -25,6 +25,7 @@ DONE, OPEN, WARN, LOCKED = "done", "open", "warn", "locked"
 TILES = (
     ("pro", "Pro license", "Store numbers, AI tools and notifications."),
     ("asc", "App Store Connect", "Downloads, proceeds and your store page."),
+    ("play", "Google Play", "Installs, earnings, reviews and your store page."),
     ("ai", "AI provider", "Keyword ideas, drafts and review replies."),
     ("apple", "Apple Ads", "Apple's own popularity numbers."),
     ("notify", "Notifications", "One a day, when an app needs you."),
@@ -32,7 +33,7 @@ TILES = (
 # key -> callable(request) -> {"state", "word", "action", "quiet"}: the Pro build fills it (aso_pro.setup_tiles).
 pro_states: dict = {}
 HIDDEN = "setup_hidden"      # in the "ui" block: the tiles that were warn when the strip was hidden
-SKIPPED = "setup_skipped"    # in the "ui" block: tiles settled with their quiet choice ("notify")
+SKIPPED = "setup_skipped"    # in the "ui" block: tiles settled with their quiet choice ("notify", "play")
 OLD_CLOSED = "setup_checklist_closed"   # 3.2.0: a Pro user closed the old card for good
 
 
@@ -159,10 +160,10 @@ def show() -> None:
 
 
 def skip(key: str) -> None:
-    """Settle a tile with its quiet choice. Only the notifications tile is settled here;
-    Apple Ads keeps its own switch (estimate_opt_out)."""
+    """Settle a tile with its quiet choice. Only the notifications and Google Play tiles are
+    settled here; Apple Ads keeps its own switch (estimate_opt_out)."""
     from .apple_ads import storage
 
-    if key != "notify":
+    if key not in ("notify", "play"):
         raise ValueError("This tile cannot be skipped.")
     storage.save_block("ui", {SKIPPED: sorted({*(_ui().get(SKIPPED) or []), key})})

@@ -289,6 +289,7 @@
         var running = job.status === 'running';
         var queued = job.status === 'queued';
         toggle('sjp-spinner', running);
+        panel.classList.toggle('card-running', running);
         toggle('sjp-clock-icon', queued);
         toggle('sjp-pause-icon', !running && !queued);
         setText('sjp-title', titleFor(job));

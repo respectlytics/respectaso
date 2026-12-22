@@ -3,7 +3,7 @@ docs/development/DAILY_USE_PLAN.md step 3.7a): every tile that applies is
 always drawn, in one order, with words that never change; the strip hides
 with its X into a chip and comes back by itself when a tile turns amber.
 
-The Pro tiles' own states (App Store Connect, AI provider, Notifications)
+The Pro tiles' own states (App Store Connect, Google Play, AI provider, Notifications)
 and the six cases of screen 14 are in aso_pro/tests/test_setup_tiles.py;
 this file holds what the free edition has too.
 """
@@ -80,6 +80,7 @@ class StripTestBase(TestCase):
         stack.enter_context(override_settings(DEBUG_SKIP_LICENSE=True))
         stack.enter_context(mock.patch.dict(setup_checklist.pro_states, {
             "asc": lambda request: {"state": "done", "word": "Connected"},
+            "play": lambda request: {"state": "done", "word": "Connected"},
             "ai": lambda request: {"state": "done", "word": "Ready"},
             "notify": lambda request: None}, clear=True))
         storage.save_apple_settings(apple_ads={"estimate_opt_out": True})
@@ -164,7 +165,7 @@ class AppleTileTest(StripTestBase):
 class LockedTilesTest(StripTestBase):
     def test_without_a_license_the_pro_tiles_are_locked(self):
         tiles = self.tiles()
-        for key in ("asc", "ai"):
+        for key in ("asc", "play", "ai"):
             with self.subTest(key=key):
                 self.assertEqual((tiles[key]["state"], tiles[key]["word"], tiles[key]["action"]),
                                  ("locked", "With Pro", None))
@@ -179,7 +180,8 @@ class LockedTilesTest(StripTestBase):
     def test_the_free_edition_shape_locks_them_even_with_a_license(self):
         with override_settings(DEBUG_SKIP_LICENSE=True), mock.patch.dict(setup_checklist.pro_states, {}, clear=True):
             tiles = self.tiles()
-        self.assertEqual((tiles["asc"]["state"], tiles["ai"]["state"]), ("locked", "locked"))
+        self.assertEqual((tiles["asc"]["state"], tiles["play"]["state"], tiles["ai"]["state"]),
+                         ("locked", "locked", "locked"))
 
     def test_a_failing_tile_is_still_drawn(self):
         def broken(request):
@@ -190,15 +192,15 @@ class LockedTilesTest(StripTestBase):
                 self.assertLogs("aso.setup_checklist", level="ERROR"):
             tiles = self.tiles()
         self.assertEqual(tiles["asc"]["state"], "locked")
-        self.assertEqual(list(tiles), ["pro", "asc", "ai", "apple"])
+        self.assertEqual(list(tiles), ["pro", "asc", "play", "ai", "apple"])
 
 
 class OutsideTheMacAppTest(StripTestBase):
-    def test_no_notifications_tile_and_four_tiles(self):
+    def test_no_notifications_tile_and_five_tiles(self):
         App.objects.create(name="Moonpond")
         html = self.page()
-        self.assertEqual([key for key, _state in tiles_in(html)], ["pro", "asc", "ai", "apple"])
-        self.assertIn("0 of 4 done", html)
+        self.assertEqual([key for key, _state in tiles_in(html)], ["pro", "asc", "play", "ai", "apple"])
+        self.assertIn("0 of 5 done", html)
 
 
 class EverythingDoneTest(StripTestBase):
@@ -228,7 +230,7 @@ class HidingTest(StripTestBase):
         self.assertNotIn('id="setup-strip"', html)
         # Pro license open, App Store Connect and AI provider locked, Apple Ads open.
         self.assertIn('data-setup-do="show"', html)
-        self.assertIn(">Set up: 4 left</button>", html)
+        self.assertIn(">Set up: 5 left</button>", html)
         self.assertEqual(self.post(do="show").status_code, 200)
         html = self.page()
         self.assertIn('id="setup-strip"', html)

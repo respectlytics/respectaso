@@ -18,6 +18,10 @@ licensing.
 from __future__ import annotations
 
 import logging
+import os
+import plistlib
+import subprocess
+import sys
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
@@ -153,6 +157,85 @@ def set_startup_state(state: str) -> None:
     if state not in (STARTING, READY, FAILED):
         raise ValueError(f"Unknown startup state: {state}")
     _startup["state"] = state
+
+
+# ── A newer version installed over the running one ──────────────────────
+# Closing the window keeps RespectASO running in the menu bar, so an update
+# is often installed while the old version still runs. Until 3.4.3 that old
+# copy kept going: opening the new one only brought the old one forward, and
+# its bar offered the update just installed. Two locks now: a newer copy that
+# starts asks an older running one to quit (desktop/main.py), and a running
+# copy that finds a newer one installed over it starts that one when it is
+# opened or when Restart is clicked in its bar (aso/update_check.py).
+
+
+def version_key(version) -> tuple | None:
+    """(3, 5, 0, 0) for "3.5", "3.5.0" and "v3.5.0", so versions written with fewer numbers compare
+    equal; None when it is not a version of one to four numbers. The one comparison of the update
+    bar, the "was updated" notice and the hand-over between copies."""
+    try:
+        parts = [int(x) for x in str(version).strip().lstrip("v").split(".")]
+    except ValueError:
+        return None
+    return tuple(parts + [0] * (4 - len(parts))) if 1 <= len(parts) <= 4 else None
+
+
+def is_older(theirs: str, ours: str) -> bool:
+    """True when version ``theirs`` is older than ``ours``. An empty
+    ``theirs`` is older (a lock written before versions were written in it);
+    when ``ours`` is unknown, nothing is."""
+    mine = version_key(ours)
+    if mine is None:
+        return False
+    if not theirs:
+        return True
+    key = version_key(theirs)
+    return key is not None and key < mine
+
+
+def running_bundle() -> Path | None:
+    """The .app this process runs from; None in a source run, Docker or tests."""
+    if not getattr(sys, "frozen", False):
+        return None
+    bundle = Path(sys.executable).resolve().parent.parent.parent
+    return bundle if bundle.suffix == ".app" else None
+
+
+def bundle_version(bundle: Path | None) -> str:
+    """The version the bundle's Info.plist names on disk now, read afresh each
+    time, so it is the installed version even after an update replaced the
+    bundle under the running process; "" when it cannot be read."""
+    if bundle is None:
+        return ""
+    try:
+        with open(bundle / "Contents" / "Info.plist", "rb") as f:
+            return str(plistlib.load(f).get("CFBundleShortVersionString") or "")
+    except (OSError, ValueError, plistlib.InvalidFileException):
+        return ""
+
+
+def newer_installed(running_version: str) -> str:
+    """The version installed over this running copy when it is newer, else ""."""
+    installed = bundle_version(running_bundle())
+    return installed if installed and is_older(running_version, installed) else ""
+
+
+def open_installed() -> bool:
+    """Start the copy installed over this one, which asks this one to quit and
+    takes its place (desktop/main.py hand_over_to_running_instance)."""
+    bundle = running_bundle()
+    if bundle is None:
+        return False
+    command = ["/usr/bin/open", "-n"]
+    trial = os.environ.get("RESPECTASO_DATA_DIR", "").strip()
+    if trial:  # a trial or check copy (desktop/main.py get_data_dir): the new one keeps its folder
+        command += ["--env", f"RESPECTASO_DATA_DIR={trial}"]
+    try:
+        subprocess.Popen([*command, str(bundle)])
+    except OSError:
+        logger.exception("Could not start the installed RespectASO")
+        return False
+    return True
 
 
 _backend = {"current": None}
@@ -297,3 +380,73 @@ def login_question_decision(state: str) -> str:
     if state in ("enabled", "requires_approval"):
         return "settled"
     return "not_yet"
+
+
+# ---- the native toolbar and the menu bar ---------------------------------------
+#
+# In the Mac app the five sections, Activity, the Pro button, YouTube, Help and
+# Settings live in a native macOS toolbar and the menu bar (owner, 2026-12-14);
+# Settings are ordinary pages of the one window, with their own tab bar, opened
+# from the toolbar's gear and the app menu (owner, 2026-12-18). Each page hands the Mac app what to show: chrome() builds it
+# from the page's own context, static/js/native-chrome.js sends it, and
+# desktop/mac_integration.py draws it. Without the native toolbar (Docker,
+# a browser, a toolbar that failed to appear) the page keeps its web top bar.
+
+SETTINGS_TITLE = "Settings"
+
+SECTION_LABELS = (("apps", "Apps"), ("keywords", "Keywords"), ("discover", "Discover"),
+                  ("store", "Store"), ("rivals", "Rivals"))
+
+
+def has_native_chrome() -> bool:
+    """True only when the Mac app's toolbar is on screen, so the page may
+    leave out its own top bar: navigation is never lost."""
+    return bool(_call("has_native_chrome", False))
+
+
+def chrome(context) -> dict:
+    """What the toolbar, the menu bar and the Dock show for this page, from the
+    same context the web top bar is drawn from (aso.context_processors.nav,
+    pro_button and whats_new)."""
+    from django.urls import reverse
+
+    get = context.get
+    section = get("nav_section") or ""
+    locks = get("section_locks") or {}
+    links = get("links") or {}
+    # Keywords, Store and Rivals reopen the page of theirs shown last (aso/sections.py).
+    urls = {"apps": reverse("aso:apps"), "discover": get("discover_url") or "",
+            **{key: reverse("aso:section", args=[key]) for key in ("keywords", "store", "rivals")}}
+    dot = bool(get("show_whats_new_notice"))
+    help_items = []
+    if get("routine_url"):
+        help_items.append({"label": "Your routine", "url": get("routine_url")})
+    help_items += [
+        {"label": "How the scores work", "url": reverse("aso:methodology")},
+        {"label": "What's new", "url": reverse("aso:whats_new"), "dot": dot},
+        {"label": "Install and update", "url": get("setup_guide_url") or ""},
+        {},
+        {"label": "Follow on X", "url": links.get("x", ""), "external": True},
+        {"label": "Source code on GitHub", "url": links.get("github", ""), "external": True},
+        {"label": "Contact us", "url": "mailto:" + links.get("contact", ""), "external": True},
+        {},
+        {"label": "Respectlytics: privacy-first app analytics", "url": links.get("respectlytics", ""),
+         "external": True, "logo": "respectlytics-mark-32.png"},
+    ]
+    pro = get("pro_button")
+    return {
+        "section": section,
+        "title": next((label for key, label in SECTION_LABELS if key == section), None)
+        or (SETTINGS_TITLE if section == "settings" else "RespectASO"),
+        "sections": [{"key": key, "label": label, "url": urls[key], "lock": locks.get(key, "")}
+                     for key, label in SECTION_LABELS],
+        "todo": int(get("todo_count") or 0),
+        "pro": {"label": pro["label"], "url": pro["url"]} if pro else None,
+        "respectlytics": {"label": "Respectlytics", "tip": "Respectlytics: privacy-first app analytics",
+                          "url": links.get("respectlytics", "")},
+        "youtube": {"label": "The Creator Behind", "tip": "Watch The Creator Behind on YouTube",
+                    "url": links.get("youtube", "")},
+        "help": help_items,
+        "whats_new": dot,
+        "settings": get("settings_url") or "",
+    }

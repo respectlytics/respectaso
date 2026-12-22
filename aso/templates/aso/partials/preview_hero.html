@@ -7,7 +7,7 @@ the loheden-design skill, No label above a title) and that this is sample data; 
 aso.pro_preview_words; its primary_tone tints the row: pro green to buy,
 amber to renew, sky for the Apple Ads connection.
 {% endcomment %}
-<section class="mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-xl border px-4 py-3 {% if cta.primary_tone == 'sky' %}border-sky-500/25 bg-gradient-to-r from-sky-950/60 to-[#1e293b]{% elif cta.primary_tone == 'renew' %}border-amber-500/25 bg-gradient-to-r from-amber-950/50 to-[#1e293b]{% else %}border-emerald-400/25 bg-gradient-to-r from-emerald-950/60 to-[#1e293b]{% endif %}" data-preview-hero>
+<section class="mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-xl border px-4 py-3 {% if cta.primary_tone == 'sky' %}border-sky-500/25 bg-gradient-to-r from-sky-950/60 to-card{% elif cta.primary_tone == 'renew' %}border-amber-500/25 bg-gradient-to-r from-amber-950/50 to-card{% else %}border-emerald-400/25 bg-gradient-to-r from-emerald-950/60 to-card{% endif %}" data-preview-hero>
     <div class="min-w-0">
         <h2 class="card-title" data-preview-benefit>{{ cta.headline }}</h2>
         <p class="text-sm text-slate-300">{{ cta.body }}</p>

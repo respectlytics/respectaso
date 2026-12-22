@@ -1,0 +1,105 @@
+{% load aso_tags %}{% comment %}
+Discover, Google Play ("Worth it?"): the answer first, then each app on both stores. One look for
+the Pro page and its sample-data preview (aso/play_market_preview.py).
+
+The answer (aso/play_worth.py verdict): whether Google Play is worth it for the reader's app, or,
+once the app is on Google Play, whether more work there is, with the figures behind it. It speaks
+of reach (ratings, installs, downloads), never of earnings (owner, 2026-12-22).
+
+The table names the store over every figure (owner, 2026-12-22): the App Store's number of ratings
+and average rating, then Google Play's, with its installs. The reader's own app is the first row and
+is looked for on Google Play by itself, so a version already there shows at once.
+
+Expects `market` (verdict, own, rows: name, icon_url, checked, found, installs, rating, gp_ratings,
+as_ratings, as_rating, url, how, track_id, unread), `live` (the Pro page, whose rows can be
+corrected; the preview has no controls) and, live, `action` ({label, url, line, primary} or None)
+and `rivals_url` (Rival Tracker on Google Play, or "").
+{% endcomment %}
+{% with v=market.verdict own=market.own %}
+<section class="{% if live %}card{% else %}card-explainer{% endif %} verdict verdict-{{ v.tone }} p-5" id="play-market-verdict">
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <span class="chip verdict-word">{{ v.word }}</span>
+        <h2 class="card-title">{{ v.headline }}</h2>
+    </div>
+    {% if v.reasons %}
+    <ul class="mt-3 space-y-1.5">
+        {% for reason in v.reasons %}<li class="flex gap-2.5 text-sm text-slate-200"><span class="verdict-dot" aria-hidden="true"></span><span>{{ reason }}</span></li>{% endfor %}
+    </ul>
+    {% endif %}
+    {% if live and action %}
+    <div class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2" id="play-market-action">
+        <a href="{{ action.url }}" class="{% if action.primary %}btn-primary{% else %}btn-secondary{% endif %} py-1.5">{{ action.label }}</a>
+        <p class="text-sm text-slate-400">{{ action.line }}</p>
+    </div>
+    {% endif %}
+    {% if v.note %}<p class="mt-4 text-xs text-slate-400">{{ v.note }}</p>{% endif %}
+</section>
+
+<section class="{% if live %}card{% else %}card-explainer{% endif %} p-5" id="play-market-rivals">
+    <div class="flex items-start justify-between gap-4">
+        <div class="min-w-0">
+            <h2 class="card-title">{% if own.on_play %}{{ own.name|app_short }} and your rivals on both stores{% else %}Your App Store rivals on both stores{% endif %}</h2>
+            {% if live %}<p class="card-lead">Check each match, or paste a Google Play link.</p>{% endif %}
+        </div>
+        {% if live %}<p class="shrink-0 pt-0.5 text-xs" id="play-market-status" aria-live="polite">{% if checking %}<span class="text-sky-300">Looking for them on Google Play…</span>{% elif waiting %}<span class="text-sky-300">Waiting for another app's look to finish…</span>{% else %}<button type="button" class="btn-secondary py-1 text-xs" data-market-check data-tip="Look for every rival on Google Play again">Look again</button>{% endif %}</p>{% endif %}
+    </div>
+    <table class="mt-3 w-full text-sm" id="play-market-table">
+        <thead class="text-2xs text-slate-400">
+            <tr>
+                <th rowspan="2" class="pb-2 text-left align-bottom font-medium">App</th>
+                <th colspan="2" class="border-b border-white/10 px-2 pb-1 text-center text-xs font-semibold text-slate-200">App Store</th>
+                <th colspan="3" class="border-b border-white/10 px-2 pb-1 text-center text-xs font-semibold text-slate-200">Google Play</th>
+                <th rowspan="2" class="w-56 pb-2 pl-4 text-left align-bottom font-medium">On Google Play</th>
+            </tr>
+            <tr>
+                <th class="w-24 py-1.5 text-right align-top font-medium"># Ratings{% period "app_store" %}</th>
+                <th class="w-24 py-1.5 pr-2 text-right align-top font-medium">Avg. Rating{% period "app_store" %}</th>
+                <th class="w-24 py-1.5 text-right align-top font-medium"># Ratings{% period "google_play" %}</th>
+                <th class="w-24 py-1.5 text-right align-top font-medium">Avg. Rating{% period "google_play_rating" %}</th>
+                <th class="w-24 py-1.5 pr-2 text-right align-top font-medium">Installs{% period "google_play" %}</th>
+            </tr>
+        </thead>
+        <tbody class="divide-y divide-white/5">
+            {% if own %}
+            <tr data-rival="own" class="bg-white/[0.04]">
+                <td class="py-2.5 pr-3"><span class="flex items-center gap-2.5 text-slate-100">{% if own.icon_url %}<img src="{{ own.icon_url }}" alt="" class="h-6 w-6 shrink-0 rounded-md">{% else %}<span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-white/10 text-2xs font-semibold text-slate-300" aria-hidden="true">{{ own.name|slice:":1" }}</span>{% endif %}<span class="truncate font-medium">{{ own.name }}</span><span class="chip border-white/10 bg-slate-700 text-slate-200">Your app</span></span></td>
+                {% if own.as_collecting %}<td colspan="2" class="collecting py-2.5 pr-2 text-right">Collecting…</td>{% else %}<td class="py-2.5 text-right text-slate-200">{% if own.as_ratings is not None %}{{ own.as_ratings|format_number }}{% else %}—{% endif %}</td>
+                <td class="py-2.5 pr-2 text-right text-slate-200">{% if own.as_rating %}{{ own.as_rating|floatformat:1 }} ★{% else %}—{% endif %}</td>{% endif %}
+                <td class="py-2.5 text-right text-slate-200">{% if own.gp_ratings is not None %}{{ own.gp_ratings|format_number }}{% else %}—{% endif %}</td>
+                <td class="py-2.5 text-right text-slate-200">{% if own.rating %}{{ own.rating|floatformat:1 }} ★{% else %}—{% endif %}</td>
+                <td class="py-2.5 pr-2 text-right text-slate-200">{{ own.installs|default:"—" }}</td>
+                <td class="py-2.5 pl-4">
+                    {% if own.how == "linked" %}<span class="text-emerald-300">{% if live and own.url %}<a href="{{ own.url }}" target="_blank" rel="noopener" class="link text-emerald-300">In your Apps</a>{% else %}In your Apps{% endif %}</span>
+                    {% elif own.how == "found" %}<span class="flex items-center gap-3">{% if live %}<a href="{{ own.url }}" target="_blank" rel="noopener" class="link text-emerald-300">Found</a>{% else %}<span class="text-emerald-300">Found</span>{% endif %}{% if live %}<button type="button" class="link text-xs" data-market-aside="{{ own.track_id }}" data-tip="Set this match aside if it is another app">Not my app</button>{% endif %}</span>
+                    {% elif own.looking %}<span class="text-slate-400">Looking…</span>
+                    {% else %}<span class="flex items-center gap-3 whitespace-nowrap"><span class="text-slate-400">{% if own.unread %}Could not check{% else %}Not found{% endif %}</span>{% if live %}<button type="button" class="link text-xs" data-market-paste="{{ own.track_id }}">Paste its link…</button>{% endif %}</span>
+                    {% if live %}{% include "aso/partials/play_market_paste.html" with id=own.track_id name=own.name %}{% endif %}
+                    {% endif %}
+                </td>
+            </tr>
+            {% endif %}
+            {% for r in market.rows %}
+            <tr data-rival="{{ r.track_id|default:forloop.counter }}">
+                <td class="py-2.5 pr-3"><span class="flex items-center gap-2.5 text-slate-100">{% if r.icon_url %}<img src="{{ r.icon_url }}" alt="" class="h-6 w-6 shrink-0 rounded-md">{% else %}<span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-white/10 text-2xs font-semibold text-slate-300" aria-hidden="true">{{ r.name|slice:":1" }}</span>{% endif %}<span class="truncate">{{ r.name }}</span></span></td>
+                {% if r.as_collecting %}<td colspan="2" class="collecting py-2.5 pr-2 text-right">Collecting…</td>{% else %}<td class="py-2.5 text-right text-slate-200">{% if r.as_ratings is not None %}{{ r.as_ratings|format_number }}{% else %}—{% endif %}</td>
+                <td class="py-2.5 pr-2 text-right text-slate-200">{% if r.as_rating %}{{ r.as_rating|floatformat:1 }} ★{% else %}—{% endif %}</td>{% endif %}
+                <td class="py-2.5 text-right text-slate-200">{% if r.gp_ratings is not None %}{{ r.gp_ratings|format_number }}{% else %}—{% endif %}</td>
+                <td class="py-2.5 text-right text-slate-200">{% if r.rating %}{{ r.rating|floatformat:1 }} ★{% else %}—{% endif %}</td>
+                <td class="py-2.5 pr-2 text-right text-slate-200">{{ r.installs|default:"—" }}</td>
+                <td class="py-2.5 pl-4">
+                    {% if not r.checked and not r.unread %}<span class="text-slate-400">{% if waiting %}Waiting…{% else %}Looking…{% endif %}</span>
+                    {% elif r.found %}
+                    <span class="flex items-center gap-3">{% if live %}<a href="{{ r.url }}" target="_blank" rel="noopener" class="link text-emerald-300">Found</a>{% else %}<span class="text-emerald-300">Found</span>{% endif %}
+                    {% if live %}<button type="button" class="link text-xs" data-market-aside="{{ r.track_id }}" data-tip="Set this match aside if it is another app">Not this app</button>{% endif %}</span>
+                    {% else %}
+                    <span class="flex items-center gap-3"><span class="text-slate-400">{% if r.unread %}Could not check{% else %}Not found{% endif %}</span>{% if live %}<button type="button" class="link text-xs" data-market-paste="{{ r.track_id }}">Paste its link…</button>{% endif %}</span>
+                    {% if live %}{% include "aso/partials/play_market_paste.html" with id=r.track_id name=r.name %}{% endif %}
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    <p class="mt-3 text-xs text-slate-400">{% if not market.collecting %}App Store ratings: every country, updated weekly{% if market.read_on %} (last {{ market.read_on|date:"M j" }}){% endif %}. {% endif %}Google Play ratings are worldwide, and installs is the range Google Play shows.{% if live and rivals_url %} <a href="{{ rivals_url }}" class="link">Follow your rivals on Google Play every day in Rival Tracker</a>{% endif %}</p>
+</section>
+{% endwith %}

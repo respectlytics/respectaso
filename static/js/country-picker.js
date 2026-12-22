@@ -20,7 +20,7 @@
  * that pays for itself, and the list is built once, lazily, on first open.
  *
  * With data-items (the id of a json_script of {value, label, icon, hint,
- * selected}) the same picker chooses ONE item instead, such as the Rival
+ * selected, group}) the same picker chooses ONE item instead, such as the Rival
  * Tracker setup's App: same button, panel and search, rows with an icon,
  * and picking one closes the panel. The country parts are left out.
  *
@@ -181,8 +181,19 @@
         var self = this;
         if (this.items) {
             this.rows = {};
+            // An item's "group" opens a heading of its own from that item on (an app on one
+            // store only, listed under it on the other store's page); items without one come first.
+            var group = '';
             this.list.innerHTML = this.items.filter(function (item) { return !item.placeholder; })
-                .map(function (item) { return self.itemHtml(item); }).join('');
+                .map(function (item) {
+                    var head = '';
+                    var next = (item.glyph ? '' : item.group) || '';
+                    if (next !== group) {
+                        head = (group ? '</div>' : '') + (next ? '<div class="cp-group"><p class="cp-region sticky top-0 z-10 bg-slate-800 px-3 py-1 text-xs font-medium text-slate-400">' + esc(next) + '</p>' : '');
+                        group = next;
+                    }
+                    return head + self.itemHtml(item);
+                }).join('') + (group ? '</div>' : '');
             Array.prototype.forEach.call(this.list.querySelectorAll('.cp-row'), function (row) {
                 self.rows[row.dataset.code] = row;
             });

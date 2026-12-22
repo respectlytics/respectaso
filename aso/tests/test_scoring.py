@@ -428,6 +428,9 @@ class EveryBadgeSentenceKnowsWhoseItIsTest(TestCase):
         self.assertTrue(reach["tip"].startswith("Options Trading AI can expect "), reach["tip"])
         self.assertTrue(reach["tip"].endswith(" with the keyword in its title."), reach["tip"])
         self.assertNotIn("#", reach["tip"])
+        if not reach["real_rank"]:
+            # Its own rank first, the typical rank named as similar apps' (2026-12-21).
+            self.assertIn(" ranks #23; similar apps typically rank ", reach["label"])
         label = self.advice(48, 44, "us", app, 23, "volatility trading")[1]
         text = self.advice(48, 44, "us", app, 23, "volatility trading")[3]
         self.assertNotIn("typically land", text, label)

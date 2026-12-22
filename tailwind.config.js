@@ -36,6 +36,11 @@ module.exports = {
         slate: {
           850: "#1a2234",
         },
+        // Steel (owner, 2026-12-22): cards stand a clear step above the page (#0f172a),
+        // and a secondary button a clear step above the card, so neither reads as a hole.
+        // aso/tests/test_palette.py measures every step.
+        card: { DEFAULT: "#243147", edge: "#40526e" },
+        raised: { DEFAULT: "#4a6188", edge: "#6e88b2", hover: "#56709b" },
       },
       // The type scale, set once (docs/development/UI_FOUNDATIONS_PLAN.md,
       // UI_REDESIGN_PLAN.md 12.1). The root is 14px (base.html), so the rem

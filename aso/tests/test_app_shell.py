@@ -103,8 +103,13 @@ class TopBarTest(TestCase):
         html = self.page(reverse("aso:opportunity"))
         # A nav element: switching tabs is navigation, never a jump (aso/back_link.py).
         bar = re.search(r'<nav [^>]*data-section-tabs="discover"[^>]*>(.*?)</nav>', html, re.DOTALL).group(1)
-        self.assertEqual(re.findall(r">([^<]+)</a>", bar), ["AI Researcher", "AI Competitor", "Top Terms", "Countries"])
+        self.assertEqual(re.findall(r">([^<]+)</a>", bar),
+                         ["AI Researcher", "AI Competitor", "Top Terms", "Countries", "Worth it?"])
         self.assertIn('aria-current="page">Countries</a>', bar)
+        # The bar names the store each tab reads, once before that store's tabs, as Store's bar does.
+        self.assertEqual(re.findall(r'class="section-tab-group[^"]*"[^>]*>([^<]+)<', bar), ["App Store", "Google Play"])
+        self.assertIn('aria-label="AI Researcher, App Store"', bar)
+        self.assertIn('aria-label="Worth it?, Google Play"', bar)
         self.assertLess(html.index('data-section-tabs="discover"'), html.index("<h1"))
 
     def test_nothing_above_the_top_bar(self):

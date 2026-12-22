@@ -1,0 +1,6 @@
+{% comment %}A notice that waits on someone else (the info tone with the clock, .notice in
+tailwind.source.css): a title and one line. Include with title, line and, where the gap
+around it differs, gap (default mb-4).{% endcomment %}<div class="notice notice-info {{ gap|default:"mb-4" }}" role="status" data-notice-waiting>
+    {% include "aso/partials/notice_icon.html" with tone="info" icon="clock" %}
+    <div class="min-w-0 flex-1"><p class="notice-title">{{ title }}</p><p class="mt-0.5">{{ line }}</p></div>
+</div>

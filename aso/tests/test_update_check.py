@@ -229,8 +229,8 @@ class DailyCallTest(_Fresh):
                         result = update_check.check_for_update()
                 self.assertEqual(urlopen.call_count, 1, "tried again only after an hour")
                 self.assertNotIn("error", result, "a server problem is never the person's to fix")
-                self.assertFalse((self.data_dir / "update_check.json").exists(),
-                                 "an error status is not the day's call")
+                stored = json.loads((self.data_dir / "update_check.json").read_text())
+                self.assertNotIn("date", stored, "an error status is not the day's call")
 
     def test_links_to_other_hosts_are_dropped(self):
         bad = _answer(download_url="https://evil.example/RespectASO.dmg", release_url="http://github.com/x")
@@ -238,13 +238,76 @@ class DailyCallTest(_Fresh):
             result = update_check.check_for_update()
         self.assertEqual(result["download_url"], "")
         self.assertEqual(result["release_url"], "")
-        self.assertTrue(result["update_available"])
+        self.assertFalse(result["update_available"], "the Mac app has nothing it may download")
 
     def test_an_answer_without_a_version_is_not_an_update(self):
         with patch("aso.update_check.urllib.request.urlopen", return_value=_answer(version="latest")):
             result = update_check.check_for_update()
         self.assertFalse(result["update_available"])
-        self.assertEqual(result["error"], "unavailable")
+        self.assertNotIn("error", result, "one unusable reply is not the person's to fix")
+
+    def test_a_reply_that_is_not_ours_is_quiet_and_tried_again(self):
+        """A hotel network's sign-in page answers 200 with HTML: until 2026-12-18 that was the
+        day's call, and "Unable to check for updates" stood on every page until midnight."""
+        portal = MagicMock()
+        portal.__enter__.return_value.read.return_value = b"<html>Sign in to the Wi-Fi</html>"
+        with patch("aso.update_check.urllib.request.urlopen", return_value=portal):
+            self.assertNotIn("error", update_check.check_for_update())
+        update_check._retry_after = None
+        with patch("aso.update_check.urllib.request.urlopen", return_value=_answer()) as urlopen:
+            self.assertTrue(update_check.check_for_update()["update_available"])
+        self.assertEqual(urlopen.call_count, 1, "the portal's page was not the day's call")
+
+    def test_check_now_says_when_it_could_not_check(self):
+        with patch("aso.update_check.urllib.request.urlopen", return_value=_answer(version="latest")):
+            self.assertEqual(update_check.check_for_update(force=True)["error"], "unavailable")
+
+    def test_no_answer_for_a_week_is_said(self):
+        """The one time a page load says it could not check: a week with no answer, when the copy
+        may be missing updates."""
+        offline = urllib.error.URLError("no network")
+        self._set_day("2026-12-01")
+        with patch("aso.update_check.urllib.request.urlopen", side_effect=offline):
+            self.assertNotIn("error", update_check.check_for_update())
+        update_check._retry_after = None
+        with patch("aso.update_check._today", return_value="2026-12-07"), \
+                patch("aso.update_check.urllib.request.urlopen", side_effect=offline):
+            self.assertNotIn("error", update_check.check_for_update())
+        update_check._retry_after = None
+        with patch("aso.update_check._today", return_value="2026-12-08"), \
+                patch("aso.update_check.urllib.request.urlopen", side_effect=offline):
+            self.assertEqual(update_check.check_for_update()["error"], "unavailable")
+        update_check._retry_after = None
+        with patch("aso.update_check._today", return_value="2026-12-09"), \
+                patch("aso.update_check.urllib.request.urlopen", return_value=_answer()):
+            self.assertNotIn("error", update_check.check_for_update())
+
+    def test_a_week_counts_from_the_last_answer(self):
+        self._set_day("2026-12-01")
+        with patch("aso.update_check.urllib.request.urlopen", return_value=_answer()):
+            update_check.check_for_update()
+        offline = urllib.error.URLError("no network")
+        for day, said in (("2026-12-07", False), ("2026-12-08", True)):
+            update_check._retry_after = None
+            with patch("aso.update_check._today", return_value=day), \
+                    patch("aso.update_check.urllib.request.urlopen", side_effect=offline):
+                result = update_check.check_for_update()
+            self.assertEqual("error" in result, said, day)
+            self.assertTrue(result["update_available"], "the stored answer still stands")
+
+    def test_the_mac_app_is_not_offered_a_release_without_its_dmg(self):
+        with patch("aso.update_check.urllib.request.urlopen", return_value=_answer(download_url="")):
+            self.assertFalse(update_check.check_for_update()["update_available"])
+
+    @override_settings(IS_NATIVE_APP=False)
+    def test_docker_is_offered_a_release_without_a_dmg(self):
+        with patch("aso.update_check.urllib.request.urlopen", return_value=_answer(download_url="")):
+            self.assertTrue(update_check.check_for_update()["update_available"])
+
+    @override_settings(VERSION="2.1.0")
+    def test_a_version_written_shorter_is_not_newer(self):
+        with patch("aso.update_check.urllib.request.urlopen", return_value=_answer(version="2.1")):
+            self.assertFalse(update_check.check_for_update()["update_available"])
 
     def test_callers_cannot_corrupt_the_stored_answer(self):
         with patch("aso.update_check.urllib.request.urlopen", return_value=_answer()):
@@ -296,11 +359,15 @@ class VersionCheckViewTest(_Fresh):
         self.assertEqual(urlopen.call_count, 2)
         self.assertEqual(_query(urlopen, 1).get("manual"), "1")
 
-    def test_an_unusable_answer_is_reported_to_the_page_as_an_error(self):
+    def test_an_unusable_answer_shows_nothing_on_a_page_load(self):
         with patch("aso.update_check.urllib.request.urlopen", return_value=_answer(version="latest")):
             body = self.client.get(reverse("aso:version_check")).json()
-        self.assertEqual(body["error"], "unavailable")
+        self.assertNotIn("error", body)
         self.assertFalse(body["update_available"])
+
+    def test_a_page_load_that_fails_on_this_mac_shows_nothing(self):
+        markup = self.client.get(reverse("aso:settings_popularity")).content.decode()
+        self.assertIn(".catch(function() {});", markup)
 
     def test_offline_the_page_shows_no_error(self):
         with patch("aso.update_check.urllib.request.urlopen", side_effect=urllib.error.URLError("no network")):

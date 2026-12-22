@@ -1,0 +1,22 @@
+{% extends "aso/base.html" %}
+{% comment %}
+Discover, Google Play, whenever the live page cannot show: the free edition and a Pro build
+without a valid licence (aso/play_market_preview.py). The hero says why it is a preview and
+what fixes that; the page below it is the live one with sample rivals.
+{% endcomment %}
+{% block title %}Google Play · RespectASO{% endblock %}
+{% block content %}
+<div class="w-full">
+    {% include "aso/partials/back_link.html" %}
+    {% include "aso/partials/section_tabs.html" with section="discover" %}
+    <div class="mb-4">
+        <h1 class="page-title mb-1">Is Google Play worth it?</h1>
+        <p class="page-lead">How many people apps like yours reach on Google Play, before you build for it.</p>
+    </div>
+    {% include "aso/partials/preview_hero.html" with cta=preview.cta %}
+    <div class="space-y-4 select-none" aria-hidden="true" id="play-market-preview">
+        {% include "aso/partials/play_market_body.html" with market=preview live=False %}
+    </div>
+    {% include "aso/partials/preview_footer.html" with cta=preview.cta %}
+</div>
+{% endblock %}

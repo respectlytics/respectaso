@@ -92,7 +92,7 @@ class LoadingPageTest(SimpleTestCase):
         # 2: where the log file is, with a button that shows it in Finder.
         self.assertIn("~/Library/Application Support/RespectASO/respectaso.log", page)
         self.assertIn("ask('show_log')", page)
-        self.assertIn("def show_log(self)", inspect.getsource(main.main))
+        self.assertIn("def show_log(self)", inspect.getsource(main.Api))
         # Email us, which fills the details in.
         self.assertIn("ask('open_external', this.dataset.mail)", page)
         # A button with nothing to send hands the bridge no argument: with one

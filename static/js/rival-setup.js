@@ -526,15 +526,22 @@
     // ---- rivals -------------------------------------------------------------------
 
     function renderRivals() {
-        el('rival-chips').innerHTML = state.rivals.length ? state.rivals.map(function (r, i) {
-            return '<span class="inline-flex items-center gap-2 text-sm bg-slate-900 border border-white/10 rounded-full pl-1.5 pr-1 py-1 text-slate-200">' +
-                appIcon(r.icon_url, 'w-6 h-6 rounded-md') +
-                esc(r.name) + '<button type="button" class="rival-remove inline-flex w-6 h-6 items-center justify-center rounded-full text-slate-400 hover:text-white hover:bg-white/10" data-index="' + i + '" aria-label="Remove ' + esc(r.name) + '">' + window.ProductIcon('x_mark') + '</button></span>';
-        }).join('') : '<span class="text-sm text-slate-400">No rival yet.</span>';
+        el('rival-chosen').innerHTML = state.rivals.map(function (r, i) {
+            var why = r.reason || r.seller_name || '';
+            return '<li class="flex items-center gap-3 py-2.5" data-rival="' + r.track_id + '">' +
+                appIcon(r.icon_url, 'w-8 h-8 rounded-lg') +
+                '<span class="min-w-0 flex-1"><span class="block truncate text-sm font-medium text-slate-100">' + esc(r.name) + '</span>' +
+                (why ? '<span class="block truncate text-xs text-slate-400">' + esc(why) + '</span>' : '') + '</span>' +
+                '<span class="inline-flex shrink-0 items-center gap-1 text-sm font-medium text-emerald-300">' + window.ProductIcon.inline('check') + 'Added</span>' +
+                '<button type="button" class="rival-remove link shrink-0 text-xs" data-index="' + i + '" aria-label="Remove ' + esc(r.name) + '">Remove</button></li>';
+        }).join('');
+        el('rival-chosen').classList.toggle('hidden', !state.rivals.length);
+        el('rival-count').textContent = state.rivals.length + ' of ' + MAX_RIVALS + ' chosen';
         el('rival-search').disabled = state.rivals.length >= MAX_RIVALS;
         el('rival-search').placeholder = state.rivals.length >= MAX_RIVALS
             ? 'Rival Tracker compares with up to ' + MAX_RIVALS + ' rivals. Remove one to add another.'
-            : 'Add an app by name or App Store link';
+            : 'Find another app by name or App Store link';
+        renderIdeas();
         renderEstimate();
     }
 
@@ -548,24 +555,58 @@
         changed();
     }
 
-    function renderIdeas(ideas) {
+    // The ideas as last answered: the apps most often in the top 10 of these keywords. A keyword
+    // with no top 10 reading yet is read in the background (aso_pro/rivals/idea_reads.py), and
+    // the screen asks again until the reads are done, so the ideas fill in by themselves.
+    var ideasAnswer = {ideas: [], keywords: 0, reading: false, unread: 0};
+    var ideasPoll = null;
+
+    function keywordTotal() {
+        return state.countries.reduce(function (n, code) { return n + list(code).length; }, 0);
+    }
+
+    function renderIdeas() {
         var have = state.rivals.map(function (r) { return r.track_id; });
-        ideas = ideas.filter(function (i) { return have.indexOf(i.track_id) === -1; });
-        el('rival-ideas').innerHTML = ideas.length ? '<p class="text-xs font-semibold text-slate-400 mb-2">Ideas</p><ul class="space-y-1.5">' + ideas.map(function (i) {
-            return '<li class="flex items-center justify-between gap-3 text-sm"><span class="flex items-center gap-2 min-w-0 text-slate-200">' +
-                appIcon(i.icon_url, 'w-6 h-6 rounded-md') +
-                '<span class="truncate">' + esc(i.name) + '</span> <span class="text-xs text-slate-400 truncate">' + esc(i.reason) + '</span></span>' +
-                '<button type="button" class="idea-add shrink-0 text-xs text-sky-200 border border-sky-500/30 bg-sky-900/20 hover:bg-sky-900/40 rounded-lg px-2.5 py-1" data-idea="' + esc(JSON.stringify(i)) + '">Add</button></li>';
-        }).join('') + '</ul>' : '';
+        var ideas = (ideasAnswer.ideas || []).filter(function (i) { return have.indexOf(i.track_id) === -1; });
+        var box = el('rival-ideas');
+        var full = state.rivals.length >= MAX_RIVALS;
+        var head = '';
+        if (ideasAnswer.reading) {
+            head = '<p class="flex items-center gap-2 text-xs text-sky-300"><span class="inline-block h-2 w-2 rounded-full bg-sky-300 motion-safe:animate-pulse" aria-hidden="true"></span>' +
+                'Reading the top 10 of ' + plural(ideasAnswer.unread, 'keyword') + ' on the App Store to find rivals…</p>';
+        } else if (!keywordTotal()) {
+            head = '<p class="text-sm text-slate-400">Add keywords in step 2, and the apps that rank for them show up here, ready to add.</p>';
+        } else if (!ideas.length && !state.rivals.length) {
+            head = '<p class="text-sm text-slate-400">No app ranks in the top 10 of these keywords yet. Find one by name below.</p>';
+        }
+        var rows = (full ? [] : ideas).map(function (i) {
+            return '<li class="flex items-center gap-3 py-2.5">' + appIcon(i.icon_url, 'w-8 h-8 rounded-lg') +
+                '<span class="min-w-0 flex-1"><span class="block truncate text-sm font-medium text-slate-100">' + esc(i.name) + '</span>' +
+                '<span class="block truncate text-xs text-slate-400">' + esc(i.reason) + '</span></span>' +
+                '<button type="button" class="idea-add btn-secondary shrink-0 px-3 py-1 text-xs" data-idea="' + esc(JSON.stringify(i)) + '" aria-label="Add ' + esc(i.name) + '">Add</button></li>';
+        }).join('');
+        var title = '';
+        if (rows) {
+            var counted = ideasAnswer.keywords;
+            title = '<p class="text-xs font-semibold text-slate-300">' + (counted ? 'Suggested from your ' + plural(counted, 'keyword') : 'Suggested for ' + esc(state.app_short)) + '</p>';
+        }
+        box.innerHTML = head + (rows ? (head ? '<div class="mt-2"></div>' : '') + title + '<ul class="mt-1 divide-y divide-white/5">' + rows + '</ul>' : '');
+        box.classList.toggle('hidden', !box.innerHTML);
     }
 
     function loadIdeas() {
+        clearTimeout(ideasPoll);
         var keywords = {};
         state.countries.forEach(function (code) { keywords[code] = list(code).map(function (k) { return k.text; }); });
         send(root.dataset.rivalsUrl, {
             app_id: state.app_id, keywords: keywords,
             exclude_ids: state.rivals.map(function (r) { return r.track_id; }),
-        }).then(function (res) { if (res.ok) renderIdeas(res.data.ideas || []); });
+        }).then(function (res) {
+            if (!res.ok) return;
+            ideasAnswer = res.data;
+            renderIdeas();
+            if (res.data.reading) ideasPoll = setTimeout(loadIdeas, 2500);
+        });
     }
     function scheduleIdeas() {
         clearTimeout(ideasTimer);
@@ -594,31 +635,65 @@
 
     // ---- estimate, Start following, stop -------------------------------------------
 
+    // What is still missing before Rival Tracker can start, each with its step.
     function missing() {
-        var keywords = state.countries.reduce(function (n, code) { return n + list(code).length; }, 0);
         var parts = [];
-        if (!state.countries.length) parts.push('a country');
-        if (!keywords) parts.push('a keyword');
-        if (!state.rivals.length) parts.push('a rival');
+        if (!state.countries.length) parts.push({what: 'a country', step: 1});
+        if (!keywordTotal()) parts.push({what: 'a keyword', step: 2});
+        if (!state.rivals.length) parts.push({what: 'a rival', step: 3});
         return parts;
     }
 
+    var STEP_TODO = 'flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-slate-500 text-xs font-semibold text-slate-300';
+    var STEP_NOW = 'flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-purple-600/30 text-xs font-semibold text-purple-200';
+    var STEP_DONE = 'flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white';
+
+    function renderSteps() {
+        var done = {1: !!state.countries.length, 2: !!keywordTotal(), 3: !!state.rivals.length};
+        var current = [1, 2, 3].filter(function (n) { return !done[n]; })[0];
+        [1, 2, 3].forEach(function (n) {
+            var dot = el('rival-step-' + n);
+            if (!dot) return;
+            dot.className = done[n] ? STEP_DONE : (n === current ? STEP_NOW : STEP_TODO);
+            dot.innerHTML = done[n] ? window.ProductIcon('check') : String(n);
+            dot.dataset.state = done[n] ? 'done' : (n === current ? 'now' : 'todo');
+        });
+        var count = el('rival-keyword-count');
+        if (count) count.textContent = keywordTotal() ? plural(keywordTotal(), 'keyword') : '';
+    }
+
+    function placeNames() {
+        var names = state.countries.map(function (code) { return countryName(code); });
+        if (names.length < 2) return names[0] || '';
+        return names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
+    }
+
     function renderEstimate() {
-        var keywords = state.countries.reduce(function (n, code) { return n + list(code).length; }, 0);
+        renderSteps();
+        var keywords = keywordTotal();
         var lacking = missing();
         var start = el('rival-save');
-        if (start) start.disabled = !!lacking.length;
+        var line = el('rival-estimate'), note = el('rival-estimate-note');
+        line.classList.remove('text-amber-200');
+        if (start) {
+            start.disabled = !!lacking.length;
+            start.textContent = lacking.length ? 'Start following' : 'Start following ' + plural(state.rivals.length, 'rival');
+        }
         if (lacking.length) {
-            var last = lacking.pop();
-            var what = (lacking.length ? lacking.join(', ') + ' and ' : '') + last;
-            el('rival-estimate').textContent = state.following
-                ? 'Add ' + what + ': Rival Tracker compares at least one keyword and one rival.'
-                : 'Add ' + what + ' to start following.';
+            var items = lacking.map(function (m) { return m.what + ' (step ' + m.step + ')'; });
+            var last = items.pop();
+            line.classList.add('text-amber-200');
+            line.textContent = 'Left to do: add ' + (items.length ? items.join(', ') + ' and ' : '') + last + '.';
+            note.textContent = state.following
+                ? 'Rival Tracker compares at least one keyword and one rival.'
+                : 'The button turns on once ' + (lacking.length === 1 ? 'it is' : 'they are') + ' there. Your choices are kept if you leave this page.';
             return;
         }
-        var countriesText = state.countries.length === 1 ? '1 country' : state.countries.length + ' countries';
-        el('rival-estimate').textContent = 'Every day: ' + plural(keywords, 'keyword') + ' and ' + plural(state.rivals.length, 'rival') +
-            ' in ' + countriesText + '.';
+        line.textContent = (state.following ? 'Followed: ' : '') + plural(state.rivals.length, 'rival') + ' on ' + plural(keywords, 'keyword') +
+            ' in ' + placeNames() + ', checked every day.';
+        note.textContent = state.following
+            ? 'Changes here are saved as you make them.'
+            : 'Nothing is followed until you start. Your choices are kept if you leave this page.';
     }
 
     function showError(text) {
@@ -720,7 +795,7 @@
         if (!values.length) return;
         // The change on its way first, then the other app's setup.
         flushOnLeave();
-        window.location.href = values[0];
+        window.location.href = window.BackLink ? window.BackLink.keep(values[0]) : values[0];
     });
 
     renderRivals();

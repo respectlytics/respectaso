@@ -16,7 +16,7 @@ what one change did. Nothing is live.
     </div>
 
     {% with f=preview.focus %}
-    <section class="card mb-4 flex items-center gap-5 border-l-4 border-l-amber-400 p-5">
+    <section class="card-explainer mb-4 flex items-center gap-5 border-l-4 border-l-amber-400 p-5">
         <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-300"><svg class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3"/></svg></span>
         <div class="min-w-0 flex-1">
             <h2 class="card-title">{{ f.title }}</h2>
@@ -34,7 +34,7 @@ what one change did. Nothing is live.
 
     <div class="mb-4 grid grid-cols-3 gap-3">
         {% for t in preview.kpis %}
-        <section class="card p-4">
+        <section class="card-explainer p-4">
             <div class="flex items-start justify-between gap-3">
                 <div class="min-w-0"><h2 class="item-title">{{ t.label }}</h2><p class="text-2xs text-slate-400">{{ t.hint }}</p></div>
                 <svg viewBox="0 0 120 32" class="h-8 w-28 shrink-0"><polyline points="{{ t.spark }}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" class="{% if t.up %}text-emerald-300{% else %}text-red-300{% endif %}"/></svg>
@@ -46,7 +46,7 @@ what one change did. Nothing is live.
     </div>
 
     <div class="mb-4 grid grid-cols-5 gap-4">
-        <section class="card col-span-3 p-4">
+        <section class="card-explainer col-span-3 p-4">
             <h2 class="card-title">From seen to paid</h2>
             <p class="card-lead mb-4">Out of everyone who saw your app in the last 30 days.</p>
             <ol class="grid grid-cols-4 gap-3">
@@ -62,7 +62,7 @@ what one change did. Nothing is live.
                 {% endfor %}
             </ol>
         </section>
-        <section class="card col-span-2 p-4">
+        <section class="card-explainer col-span-2 p-4">
             <h2 class="card-title">How people find you</h2>
             <p class="card-lead mb-3">Where your downloads came from.</p>
             <div class="flex h-3 overflow-hidden rounded-full bg-white/5">{% for s in preview.sources %}<span class="{% cycle 'bg-sky-400' 'bg-purple-400' 'bg-emerald-400' 'bg-amber-300' %}" style="width: {{ s.share }}"></span>{% endfor %}</div>
@@ -72,7 +72,7 @@ what one change did. Nothing is live.
         </section>
     </div>
 
-    <section class="card mb-4 p-4">
+    <section class="card-explainer mb-4 p-4">
         <h2 class="card-title">What stands out</h2>
         <p class="card-lead mb-3">Found in your numbers for the last 30 days.</p>
         <ul class="space-y-2.5">
@@ -90,17 +90,17 @@ what one change did. Nothing is live.
     </section>
 
     {% with c=preview.chart %}
-    <section class="card mb-4 p-4">
+    <section class="card-explainer mb-4 p-4">
         <div class="flex items-start justify-between gap-3">
             <div><h2 class="card-title">Day by day</h2><p class="card-lead">Purple lines mark a release, dashed amber lines a store change you applied.</p></div>
             <div class="flex shrink-0 gap-1 whitespace-nowrap"><span class="section-tab text-xs">Proceeds</span><span class="section-tab-active text-xs">Downloads</span><span class="section-tab text-xs">Page views</span><span class="section-tab text-xs">Impressions</span><span class="section-tab text-xs">Conversion</span></div>
         </div>
         <svg viewBox="0 0 900 250" class="mt-3 w-full">
-            <g stroke="#1e293b" stroke-width="1"><line x1="0" y1="20" x2="900" y2="20"/><line x1="0" y1="83" x2="900" y2="83"/><line x1="0" y1="147" x2="900" y2="147"/><line x1="0" y1="210" x2="900" y2="210"/></g>
+            <g stroke="#2a2723" stroke-width="1"><line x1="0" y1="20" x2="900" y2="20"/><line x1="0" y1="83" x2="900" y2="83"/><line x1="0" y1="147" x2="900" y2="147"/><line x1="0" y1="210" x2="900" y2="210"/></g>
             <line x1="{{ c.release_x }}" y1="10" x2="{{ c.release_x }}" y2="210" stroke="#c084fc" stroke-width="1.2"/>
-            <circle cx="{{ c.release_x }}" cy="10" r="4" fill="#c084fc" stroke="#1e293b" stroke-width="2"/>
+            <circle cx="{{ c.release_x }}" cy="10" r="4" fill="#c084fc" stroke="#2a2723" stroke-width="2"/>
             <line x1="{{ c.change_x }}" y1="10" x2="{{ c.change_x }}" y2="210" stroke="#fcd34d" stroke-width="1.2" stroke-dasharray="4 4"/>
-            <circle cx="{{ c.change_x }}" cy="10" r="4" fill="#fcd34d" stroke="#1e293b" stroke-width="2"/>
+            <circle cx="{{ c.change_x }}" cy="10" r="4" fill="#fcd34d" stroke="#2a2723" stroke-width="2"/>
             <polyline points="{{ c.points }}" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linejoin="round"/>
             <text x="0" y="244" fill="#64748b" font-size="11">{{ c.dates.0 }}</text>
             <text x="{{ c.release_x }}" y="244" fill="#64748b" font-size="11" text-anchor="middle">{{ c.dates.1 }}</text>
@@ -110,7 +110,7 @@ what one change did. Nothing is live.
     </section>
     {% endwith %}
 
-    <section class="card mb-4 p-4">
+    <section class="card-explainer mb-4 p-4">
         <h2 class="card-title">Countries</h2>
         <p class="card-lead mb-3">Where your downloads and proceeds come from in the last 30 days.</p>
         <table class="w-full text-sm">
@@ -130,7 +130,7 @@ what one change did. Nothing is live.
     </section>
 
     {% with e=preview.effect %}
-    <section class="card mb-4 p-4">
+    <section class="card-explainer mb-4 p-4">
         <h2 class="card-title">Each change, 14 days before and after</h2>
         <p class="card-lead mb-2">See how your numbers changed after each one, and keep the words that work.</p>
         <div class="py-3">

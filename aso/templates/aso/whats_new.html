@@ -22,7 +22,7 @@
     {% for release in releases %}
         {% if forloop.first %}
         <!-- Current version: fully expanded -->
-        <section class="bg-[#1e293b] border border-purple-500/20 rounded-xl p-4 mb-4">
+        <section class="bg-card border border-purple-500/20 rounded-xl p-4 mb-4">
             <div class="flex items-baseline justify-between gap-3 flex-wrap mb-1">
                 <h2 class="card-title">
                     v{{ release.version }}
@@ -92,7 +92,7 @@
 
         {% else %}
         <!-- Patch release: compact one-liner, expandable -->
-        <details class="group bg-[#1e293b]/60 border border-white/5 rounded-lg mb-3 overflow-hidden">
+        <details class="group bg-card/60 border border-white/5 rounded-lg mb-3 overflow-hidden">
             <summary class="disclosure flex items-baseline justify-between gap-3 px-4 py-2.5 hover:bg-white/[0.02]">
                 <span class="min-w-0 flex-1">
                     <span class="text-xs font-medium text-slate-300">v{{ release.version }}</span>

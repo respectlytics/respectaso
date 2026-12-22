@@ -81,7 +81,9 @@
         var ticks = Math.min(6, n);
         for (var t = 0; t < ticks; t++) {
             var i = Math.round((n - 1) * t / Math.max(ticks - 1, 1));
-            out.push('<text x="' + x(i) + '" y="' + (H - 8) + '" text-anchor="middle" font-size="11" fill="#94a3b8">' + day(data.dates[i]) + '</text>');
+            // The last date ends at its day and never past the chart's right edge (it read "Dec 2" cut).
+            var anchor = (t === ticks - 1 && ticks > 1) ? 'end' : 'middle';
+            out.push('<text x="' + x(i) + '" y="' + (H - 8) + '" text-anchor="' + anchor + '" font-size="11" fill="#94a3b8" data-chart-date>' + day(data.dates[i]) + '</text>');
         }
         // Days Apple has no report for are a gap, never a zero: shaded and named when they lead.
         var firstKnown = values.findIndex(function (v) { return v !== null; });
@@ -118,7 +120,7 @@
             var mx = x(m.i) + (kinds[m.i] > 1 ? (m.kind === 'release' ? -apart : apart) : 0);
             drawn.push({i: m.i, x: mx});
             out.push('<line data-mark-line="' + m.i + '" x1="' + mx + '" x2="' + mx + '" y1="' + DOT_Y + '" y2="' + (H - B) + '" stroke="' + look.line + '" stroke-width="1.2"' + look.dash + '/>');
-            out.push('<circle data-mark-dot="' + m.i + '" cx="' + mx + '" cy="' + DOT_Y + '" r="4" fill="' + look.line + '" stroke="#1e293b" stroke-width="2"/>');
+            out.push('<circle data-mark-dot="' + m.i + '" cx="' + mx + '" cy="' + DOT_Y + '" r="4" fill="' + look.line + '" stroke="#243147" stroke-width="2"/>');
         });
         out.push('<line data-chart-cursor x1="0" x2="0" y1="' + T + '" y2="' + (H - B) + '" stroke="rgba(226,232,240,0.35)" visibility="hidden"/>');
         out.push('<circle data-chart-dot r="4" fill="' + colour + '" stroke="#0f172a" stroke-width="2" visibility="hidden"/>');

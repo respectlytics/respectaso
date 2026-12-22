@@ -12,13 +12,15 @@ Context:
   chips           aso.scoring.classification_legend(), for each tag's colours and icon
   locked          True only in a preview: the keywords are blurred and the
                   links to other tabs are left out, since the preview has none
+  readable        with locked, the keywords stay readable: the sample shown with Pro
+                  before an AI is chosen
 
 Reads only aso code, so the free edition's previews can draw it too. A button
 with data-switch-tab opens that tab of the results page
 (static/js/ai-tabs-shared.js). The tag chip is the tables' Insight chip
 (static/js/classification-badge.js, chipHtml).
 {% endcomment %}
-<section class="card p-4" data-verdict-card>
+<section class="{% if locked %}card-explainer{% else %}card{% endif %} p-4" data-verdict-card>
     <h2 class="card-title">{% if competitor_name %}What you can win from {{ competitor_name }}{% else %}What we found{% endif %}</h2>
     {% if verdict.total %}
     <div class="mt-3 flex flex-wrap items-center gap-2">
@@ -32,7 +34,7 @@ with data-switch-tab opens that tab of the results page
         <tbody>
             {% for row in verdict.best %}
             <tr class="border-b border-white/5 last:border-0">
-                <td class="py-2 pr-6 text-sm font-medium text-white{% if locked %} blur-sm select-none{% endif %}">{{ row.keyword }}</td>
+                <td class="py-2 pr-6 text-sm font-medium text-white{% if locked %}{% if not readable %} blur-sm{% endif %} select-none{% endif %}">{{ row.keyword }}</td>
                 <td class="py-2 pr-6">{% for chip in chips %}{% if chip.label == row.classification %}<span class="{{ chip.css }} border rounded px-1.5 py-0.5 text-2xs whitespace-nowrap inline-flex items-center gap-1 cursor-help" data-tip="{{ row.tip|default:chip.description }}">{% icon chip.icon %}{{ chip.label }}</span>{% endif %}{% endfor %}</td>
                 <td class="py-2 pr-6 text-sm text-slate-300 whitespace-nowrap">Opportunity {{ row.opportunity }}</td>
                 <td class="py-2 text-sm text-slate-400">{{ row.at_top }} at #1{% if row.competitor_rank %} · they rank #{{ row.competitor_rank }}{% endif %}</td>

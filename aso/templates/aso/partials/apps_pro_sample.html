@@ -3,7 +3,7 @@ real layout, marked Sample. Nothing in the sample is a live control; its header 
 of every Pro preview (aso/partials/preview_buttons.html) while the Get set up strip, with its own
 Pro button, is closed, and an X that closes the card for good, until
 the license state changes (an ended license shows it again, offering renewal).{% endcomment %}
-<section class="card mt-4 border-dashed p-4" id="apps-pro-sample" data-pro-preview data-closable>
+<section class="card-explainer mt-4 border-dashed p-4" id="apps-pro-sample" data-pro-preview data-closable>
     <div class="mb-3 flex items-center justify-between gap-4">
         <div>
             <h2 class="card-title">{{ pro_sample.headline }}</h2>
@@ -22,6 +22,6 @@ the license state changes (an ended license shows it again, offering renewal).{%
             <div><span class="text-2xs text-slate-400">In the top 10</span><p class="text-base font-semibold text-white">14 <span class="text-sm font-normal text-slate-400">of 42</span></p></div>
         </div>
         <div class="notice notice-line notice-warning">{% include "aso/partials/notice_icon.html" with tone="warning" %}<p class="min-w-0 flex-1">Fewer people see your app: 9,410 in the last 7 days, 13,600 in the 7 before.</p><span class="notice-action">Open Get found</span></div>
-        <div class="notice notice-line notice-info">{% include "aso/partials/notice_icon.html" with tone="info" %}<p class="min-w-0 flex-1">4 reviews of 1 to 3 stars wait for a reply.</p><span class="notice-action">Open Reviews</span></div>
+        <div class="notice notice-line notice-info">{% include "aso/partials/notice_icon.html" with tone="info" %}<p class="min-w-0 flex-1">4 reviews of 1 to 3 stars from the last 30 days wait for a reply.</p><span class="notice-action">Open Reviews</span></div>
     </div>
 </section>

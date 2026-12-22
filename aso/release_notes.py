@@ -38,7 +38,45 @@ _LAST_SEEN_FILENAME = "whats_new_last_seen.txt"
 
 
 # Newest first. See the module docstring for the schema and rules.
-RELEASES = [{'version': '3.4.3',
+RELEASES = [{'version': '3.5.0',
+  'date': '2026-12-22',
+  'title': 'Google Play beside the App Store',
+  'kind': 'feature',
+  'sections': [
+      {'heading': 'Google Play',
+       'intro': [],
+       'items': [
+           'Connect your Google Play account in Settings, in five steps that use Google\'s own words.',
+           'An app on both stores is one app on Apps, with its downloads from both stores added up.',
+           ('Get found drafts your Google Play title and descriptions, sends them to Google Play with one '
+            'click, and Restore puts any of them back.'),
+           'Write What\'s new for your next release and choose your store images from the Store page tab.',
+           'Keywords shows the searches that bring people to your Google Play listing, with the installs each one brings.',
+           'Read and answer reviews from both stores in one place, and see what reviewers mention most.',
+           'App health shows your crash and not responding rates against Google\'s limits, by phone and by version.',
+           'Sales & growth shows installs, store visitors, earnings and subscriptions for Google Play and for both stores.',
+           'Rival Tracker and Discover follow your rivals on Google Play too, and suggest rivals by other developers only.',
+       ]},
+      {'heading': 'Your languages, your choice',
+       'items': [
+           ('Choose which languages a draft rewrites and which new ones it adds, from one to all of them, '
+            'on both stores. RespectASO keeps your choice for each app.'),
+       ]},
+      {'heading': 'Your AI assistant',
+       'items': [
+           ('Your assistant can now add and remove apps, choose your languages, keep your Google Play page, '
+            'answer reviews on both stores and much more, right where you work.'),
+       ]},
+      {'heading': 'Everywhere',
+       'items': [
+           'Anything you hide or close stays hidden, on every page and after a restart.',
+           'Every rating and installs figure says which period it covers.',
+           'How it works cards fold to a link beside the title once you know them.',
+           'Settings open from the gear in the Mac app\'s toolbar.',
+           'Opening a newer RespectASO while an older one runs starts the newer one.',
+       ]},
+  ]},
+ {'version': '3.4.3',
   'date': '2026-12-13',
   'title': 'A clearer Apps page',
   'kind': 'patch',
@@ -1911,14 +1949,6 @@ def latest() -> dict:
     return RELEASES[0]
 
 
-def _minor(version: str) -> tuple:
-    try:
-        parts = [int(x) for x in version.split(".")]
-        return tuple(parts[:2])
-    except (ValueError, AttributeError):
-        return ()
-
-
 def _last_seen_path() -> Path:
     return Path(settings.DATA_DIR) / _LAST_SEEN_FILENAME
 
@@ -1941,31 +1971,25 @@ def mark_seen(version: str | None = None) -> None:
 
 
 def should_show_notice() -> bool:
-    """One-time "see what's new" notice, tiered by version bump.
+    """One-time "see what's new" notice, only right after an update to a newer minor or major
+    version (or a newer version whose entry sets ``notice: True``).
 
-    Shows only after an update to a new minor/major version (or when the
-    newest entry sets ``notice: True``), and only for EXISTING installs -
-    a fresh install has nothing "new" to announce. Patch updates and fresh
-    installs are absorbed silently by recording the current version.
+    Silent, and the running version recorded, in every other case: a new install (no version
+    recorded yet: it has nothing "new" to announce, owner 2026-12-18), the same version, a patch
+    update, an older version started over a newer one, and a version that cannot be read.
     """
+    from .desktop_bridge import version_key
+
     current = settings.VERSION
     last = get_last_seen_version()
     if last == current:
         return False
-    if not last:
-        # No state yet: an existing install (settings.json present from
-        # earlier use) gets the notice for this update; a genuinely fresh
-        # install does not.
-        if not (Path(settings.DATA_DIR) / "settings.json").exists():
-            mark_seen(current)
-            return False
-        last = "0.0.0"
-    entry = latest()
-    override = entry.get("notice")
-    if override is not None:
-        show = bool(override)
-    else:
-        show = _minor(current) != _minor(last)
+    now, before = version_key(current), version_key(last)
+    if now is None or before is None or now <= before:
+        mark_seen(current)
+        return False
+    override = latest().get("notice") if latest().get("version") == current else None
+    show = bool(override) if override is not None else now[:2] != before[:2]
     if not show:
         mark_seen(current)
     return show

@@ -1,0 +1,12 @@
+{% load static aso_tags %}{% comment %}
+In the Mac app, the native toolbar and menu bar stand in for the top bar
+(aso/desktop_bridge.py, chrome): this page hands them what to show, keeps the
+To do count the Dock badge reads (static/js/todo-badge.js updates it), and
+keeps the Activity panel, which the toolbar's Activity button opens under it.
+{% endcomment %}
+<div class="native-chrome" aria-hidden="false">
+    <div hidden><span data-todo-count>{{ todo_count }}</span></div>
+    <div class="fixed right-3 top-0 z-50 h-0 w-0">{% include "aso/partials/_activity.html" %}</div>
+    {% native_chrome_data %}
+    <script src="{% static 'js/native-chrome.js' %}"></script>
+</div>

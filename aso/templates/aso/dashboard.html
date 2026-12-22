@@ -5,15 +5,15 @@
 {% block title %}Keywords · RespectASO{% endblock %}
 
 {% block content %}
+{% include "aso/partials/back_link.html" %}
 <div class="space-y-4">
-    {% include "aso/partials/back_link.html" with back_class="-mb-2" %}
     <!-- Header: the page, and the app it shows (KEYWORDS_PAGE_PLAN.md M2.2) -->
     <div class="flex items-start justify-between gap-4">
         <div class="min-w-0">
             <h1 class="page-title">Keywords</h1>
-            <p class="page-lead">Every keyword you search is tracked here and updated every day.</p>
+            <p class="page-lead">Every App Store keyword you search is tracked here and updated every day.</p>
         </div>
-        <div class="flex shrink-0 items-center gap-2 pt-1">
+        <div class="page-controls">
             <button type="button" class="btn-secondary inline-flex items-center gap-1.5 py-1.5 text-sm" id="add-app-button" data-add-app><svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/></svg>Add app…</button>
             {% comment %}The app switcher, each app with its logo (the owner, 2026-10-02):
             "All apps" is a view; the last row opens the Apps page (the change
@@ -21,6 +21,7 @@
             {% include "aso/partials/country_picker.html" with picker_id="global-app" label="App" label_hidden=True items_id="global-app-items" search_placeholder="Search apps" header=True align_right=True %}
             {{ app_menu|json_script:"global-app-items" }}
             <a id="manage-apps-link" href="{% url 'aso:apps' %}" class="hidden">Add or remove apps</a>
+            <span id="keywords-store-slot" class="contents">{% if 'aso_pro' in INSTALLED_APPS %}{% include "aso_pro/keywords/_store_switch.html" with app_obj=selected_app selected="app_store" %}{% else %}{% free_store_choices "keywords" as choices %}{% include "aso/partials/store_choice.html" with switch_id="keywords-store-switch" %}{% endif %}</span>
         </div>
     </div>
 
@@ -48,7 +49,7 @@
             </div>
             {# The keyword count, and for the free edition how many fit a search (static/js/keyword-search-job.js) #}
             <p id="keyword-counter" class="mt-1.5 text-sm text-slate-300 empty:hidden"></p>
-            <p id="new-app-hint" class="hidden mt-1.5 text-sm text-slate-300">Type the words people would search for.</p>
+            <p id="new-app-hint" class="hidden mt-1.5 text-sm text-slate-300">Type the words people would search for on the App Store.</p>
             {% include "aso/partials/notice_live.html" with id="search-error" extra="mt-3" %}
         </form>
     </div>
@@ -120,7 +121,7 @@
                     {% endif %}
                 </select>
                 {% endif %}
-                <button id="filter-toggle" onclick="toggleFilterPanel()" class="text-xs bg-slate-700/50 text-slate-300 hover:bg-slate-700 px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5">
+                <button id="filter-toggle" onclick="toggleFilterPanel()" class="btn-secondary px-3 py-1.5 text-xs">
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/></svg>
                     Filters
                 </button>
@@ -219,7 +220,7 @@
                     Clear
                 </button>
                 <button id="history-label-selected" title="Put your own labels, such as competitor or seasonal, on the selected keywords, or take them off"
-                        class="text-xs bg-slate-700/50 text-slate-300 hover:bg-slate-700 px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5">
+                        class="btn-secondary px-3 py-1.5 text-xs">
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z"/>
                     </svg>
@@ -227,7 +228,7 @@
                 </button>
                 {% if 'aso_pro' in INSTALLED_APPS %}{% include "aso_pro/rival_tracker/_dashboard_button.html" %}{% endif %}
                 <button id="history-copy-selected" title="Copy the selected keywords as a comma-separated list (ready to paste into App Store Connect)"
-                        class="text-xs bg-slate-700/50 text-slate-300 hover:bg-slate-700 px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5">
+                        class="btn-secondary px-3 py-1.5 text-xs">
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/>
                     </svg>
@@ -419,11 +420,11 @@
                                         <div class="overflow-x-auto">
                                     <table class="w-full text-sm">
                                         <thead>
-                                            <tr class="border-b border-white/5">
+                                            <tr class="border-b border-white/5 align-top">
                                                 <th class="text-left px-2 py-1.5 text-xs text-slate-400 whitespace-nowrap">#</th>
                                                 <th class="text-left px-2 py-1.5 text-xs text-slate-400">App</th>
-                                                <th class="text-left px-2 py-1.5 text-xs text-slate-400 whitespace-nowrap">Rating</th>
-                                                <th class="text-left px-2 py-1.5 text-xs text-slate-400 whitespace-nowrap">Ratings</th>
+                                                <th class="text-left align-top px-2 py-1.5 text-xs text-slate-400 whitespace-nowrap">Avg. Rating{% period "app_store" %}</th>
+                                                <th class="text-left align-top px-2 py-1.5 text-xs text-slate-400 whitespace-nowrap"># Ratings{% period "app_store" %}</th>
                                                 <th class="text-left px-2 py-1.5 text-xs text-slate-400 whitespace-nowrap">Updated</th>
                                             </tr>
                                         </thead>
@@ -566,7 +567,7 @@ outside #history-section, which the page swaps whenever the data changes, so an
 update in the background never clears what the reader is typing here.{% endcomment %}
 <div id="labels-dialog" class="hidden fixed inset-0 z-[60] items-center justify-center bg-black/60 backdrop-blur-sm p-4"
      role="dialog" aria-modal="true" aria-labelledby="labels-dialog-title">
-    <div class="bg-[#1e293b] border border-white/10 rounded-2xl shadow-2xl w-full max-w-md">
+    <div class="bg-card border border-card-edge rounded-2xl shadow-2xl w-full max-w-md">
         <div class="px-4 pt-4">
             <h3 id="labels-dialog-title" class="card-title">Labels for <span id="labels-dialog-count"></span></h3>
             <p class="text-sm text-slate-400 mt-1.5 leading-relaxed">Your own labels, such as competitor or seasonal, to find these keywords again with Filters.</p>
@@ -691,6 +692,9 @@ const HISTORY_FILTER_KEYS = [...HISTORY_FILTER_LISTS, ...HISTORY_FILTER_VALUES];
 
 function swapDashboardSections(doc) {
     swapAppSummaryFromResponse(doc);
+    // The store switch follows the app picked, which arrives without a reload (2026-12-16).
+    const storeSlot = doc.getElementById('keywords-store-slot');
+    if (storeSlot) document.getElementById('keywords-store-slot').replaceWith(storeSlot);
     InPlace.swapSection(doc, 'keyword-cleanup-banner', 'history-section');
     const fresh = doc.getElementById('history-section');
     if (fresh) {

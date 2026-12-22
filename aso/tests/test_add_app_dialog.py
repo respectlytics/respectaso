@@ -90,7 +90,7 @@ class DialogContentTest(TestCase):
     def test_without_an_account_source_search_and_manual_only(self):
         with mock.patch.object(add_app, "account_sources", []):
             dialog = dialog_of(self.page())
-        self.assertNotIn('id="add-app-account"', dialog)
+        self.assertNotIn('data-account-section', dialog)
         self.assertIn('id="app-search-input"', dialog)
         self.assertIn(f'data-lookup-url="{reverse("aso:app_lookup")}"', dialog)
         self.assertIn(f'data-add-url="{reverse("aso:app_add")}"', dialog)
@@ -99,16 +99,47 @@ class DialogContentTest(TestCase):
         self.assertIn('name="add-app-name"', dialog)
 
     def test_the_account_apps_with_one_main_button_and_select_all_past_three(self):
-        apps = [{"id": str(9000 + n), "name": f"App {n}", "bundle_id": f"com.example.{n}"} for n in range(4)]
-        with mock.patch.object(add_app, "account_sources", [lambda: {"apps": apps, "url": "/add-these/"}]):
+        apps = [{"id": str(9000 + n), "name": f"App {n}", "detail": f"com.example.{n}", "on_store": True}
+                for n in range(4)]
+        source = {"key": "s", "title": "In your account", "apps": apps, "url": "/add-these/"}
+        with mock.patch.object(add_app, "account_sources", [lambda: source]):
             dialog = dialog_of(self.page())
         self.assertIn('data-url="/add-these/"', dialog)
         self.assertEqual(dialog.count('name="add-app-account"'), 4)
-        self.assertIn('id="add-app-account-all"', dialog)
-        self.assertRegex(dialog, r'id="add-app-account-button" disabled>')
-        self.assertLess(dialog.index('id="add-app-account"'), dialog.index('id="app-search-input"'))
-        with mock.patch.object(add_app, "account_sources", [lambda: {"apps": apps[:3], "url": "/x/"}]):
-            self.assertNotIn('id="add-app-account-all"', dialog_of(self.page()))
+        self.assertIn('data-account-all', dialog)
+        self.assertRegex(dialog, r'data-account-button disabled>')
+        self.assertLess(dialog.index('data-account-section'), dialog.index('id="app-search-input"'))
+        with mock.patch.object(add_app, "account_sources", [lambda: {**source, "apps": apps[:3]}]):
+            self.assertNotIn('data-account-all', dialog_of(self.page()))
+
+    def test_an_app_not_on_the_store_is_listed_apart_and_outside_select_all(self):
+        apps = [{"id": str(9000 + n), "name": f"App {n}", "on_store": n != 4} for n in range(5)]
+        source = {"key": "s", "title": "In your account", "apps": apps, "url": "/x/"}
+        with mock.patch.object(add_app, "account_sources", [lambda: source]):
+            dialog = dialog_of(self.page())
+        hidden = dialog[dialog.index("Not on the store"):]
+        self.assertIn("App 4", hidden)
+        self.assertIn('value="9004" data-not-on-store', dialog)
+        self.assertEqual(dialog.count("data-not-on-store"), 1)
+        self.assertLess(dialog.index("App 3"), dialog.index("Not on the store"))
+
+    def test_one_section_per_store_account(self):
+        one = {"key": "a", "title": "In your App Store Connect account", "url": "/a/",
+               "apps": [{"id": "1", "name": "Lullgate", "on_store": True}]}
+        two = {"key": "b", "title": "In your Google Play account", "url": "/b/",
+               "apps": [{"id": "com.x", "name": "Lullgate", "on_store": True,
+                         "joins": [{"id": 5, "name": "Lullgate", "sure": True}]},
+                        {"id": "com.y", "name": "Moonpond: Rain", "on_store": True,
+                         "joins": [{"id": 6, "name": "Moonpond: Waves", "sure": False}]}]}
+        with mock.patch.object(add_app, "account_sources", [lambda: one, lambda: two]):
+            dialog = dialog_of(self.page())
+        self.assertEqual(dialog.count("data-account-section"), 2)
+        self.assertIn("Pick apps from your accounts", dialog)
+        self.assertIn('<option value="5">Add to Lullgate</option>', dialog)
+        # A sure match is chosen; a shared brand is only offered.
+        self.assertIn('<option value="">Add as its own app</option>', dialog)
+        self.assertIn('<option value="6">Add to Moonpond: Waves</option>', dialog)
+        self.assertIn('<option value="" selected>Add as its own app</option>', dialog)
 
     def test_a_failing_source_leaves_search_and_never_breaks_the_page(self):
         def broken():
@@ -117,7 +148,7 @@ class DialogContentTest(TestCase):
         with mock.patch.object(add_app, "account_sources", [broken]), self.assertLogs("aso.templatetags.aso_tags"):
             response = self.client.get(reverse("aso:apps"))
         self.assertEqual(response.status_code, 200)
-        self.assertNotIn('id="add-app-account"', dialog_of(response.content.decode()))
+        self.assertNotIn('data-account-section', dialog_of(response.content.decode()))
 
 
 class EntryPointsTest(TestCase):

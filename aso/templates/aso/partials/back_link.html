@@ -6,9 +6,12 @@ reached from somewhere else; the Mac app has no browser Back button. Small
 page before is exactly where it leads, the browser's own history takes the
 reader there, so its scroll position and open sections are kept; otherwise
 the link opens it.
+One gap under it on every page, so it never reads as part of the page's own content (owner,
+2026-12-19): never placed inside a space-y stack, which would add to it; ``at_end`` is the
+same link repeated at the end of a long page, centred.
 {% endcomment %}
 {% if back_link %}
-<div class="{{ back_class|default:'mb-2' }}">
+<div class="{% if at_end %}mb-5 text-center{% else %}back-link-row{% endif %}">
 <a href="{{ back_link.url }}" data-back-link class="btn-quiet -ml-1.5 gap-1 px-1.5 py-0.5 text-xs"
    onclick="var r = document.referrer; if (r && history.length > 1) { try { var u = new URL(r); if (u.origin === location.origin && u.pathname + u.search === this.getAttribute('href')) { history.back(); return false; } } catch (e) {} }">
     <svg class="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.25" d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>

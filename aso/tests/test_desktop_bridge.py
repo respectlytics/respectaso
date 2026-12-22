@@ -30,6 +30,9 @@ class FakeBackend:
         self.notification_settings_opened = 0
         self.notification_settings_open = True   # what macOS answers to opening System Settings
 
+    def has_native_chrome(self):
+        return False      # these tests open pages as a browser would: with the page's own top bar
+
     def send_notification(self, title, body, path=""):
         self.sent.append((title, body, path))
         return self.permission == "granted"

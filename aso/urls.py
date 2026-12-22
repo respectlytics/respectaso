@@ -7,6 +7,7 @@ app_name = "aso"
 urlpatterns = [
     path("", views.apps_view, name="apps"),
     path("keywords/", views.dashboard_view, name="dashboard"),
+    path("go/<str:key>/", views.section_view, name="section"),
     path("methodology/", views.methodology_view, name="methodology"),
     path("whats-new/", views.whats_new_view, name="whats_new"),
     path("whats-new/seen/", views.whats_new_seen_view, name="whats_new_seen"),
@@ -92,6 +93,7 @@ urlpatterns = [
     path("auto-refresh/status/", views.auto_refresh_status_view, name="auto_refresh_status"),
     path("keywords/<int:keyword_id>/trend/", views.keyword_trend_view, name="keyword_trend"),
     path("version-check/", views.version_check_view, name="version_check"),
+    path("version-check/restart/", views.restart_to_update_view, name="restart_to_update"),
     path("download/dmg/", views.download_dmg_view, name="download_dmg"),
     # Pro promotional pages (shown in free version nav)
     path("pro/ai-researcher/", views.pro_promo_researcher_view, name="pro_promo_researcher"),
@@ -99,5 +101,8 @@ urlpatterns = [
     path("pro/simulator/", views.pro_promo_simulator_view, name="pro_promo_simulator"),
     path("pro/top-terms/", views.pro_promo_top_terms_view, name="pro_promo_top_terms"),
     path("pro/rival-tracker/", views.pro_promo_rival_tracker_view, name="pro_promo_rival_tracker"),
+    path("pro/google-play/", views.pro_promo_google_play_view, name="pro_promo_google_play"),
     path("pro/store/", views.pro_promo_store_view, name="pro_promo_store"),
+    path("pro/keywords-google-play/", views.pro_promo_play_searches_view, name="pro_promo_play_searches"),
+    path("pro/settings-google-play/", views.pro_promo_play_settings_view, name="pro_promo_play_settings"),
 ]

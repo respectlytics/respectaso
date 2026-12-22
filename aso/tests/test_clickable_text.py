@@ -32,7 +32,7 @@ OWN_DESIGN = {
 
 SHARED = re.compile(
     r"\b(link|link-danger|disclosure|btn-primary|btn-secondary|btn-quiet|btn-pro|btn-locked"
-    r"|menu-item|section-tab|section-tab-active|sort-button|notice-action|switch)\b"
+    r"|menu-item|section-tab|section-tab-active|sort-button|notice-action|switch|explainer-button)\b"
 )
 # A button by its shape: a background, a border, a pill; a row of a list or
 # menu (full width, lit on hover); a tab of the AI results.

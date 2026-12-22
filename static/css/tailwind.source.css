@@ -13,6 +13,18 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Moving between pages fades one into the next instead of blanking the window, as a Mac
+   app's views do (owner, 2026-12-16: "everything blinks"). WebKit draws it for links within
+   the app; Reduce Motion shows the next page at once. */
+@view-transition { navigation: auto; }
+@media (prefers-reduced-motion: reduce) {
+    @view-transition { navigation: none; }
+}
+
+/* A sample shown to someone who has Pro (Rival Tracker before rivals are chosen) hides nothing:
+   its invented names are not blurred (aso/partials/rival_tracker_preview.html, own_action). */
+.preview-open .preview-term { filter: none; }
+
 @layer base {
     /* No weight is ever drawn by the browser: a bold faked from a lighter
        face looks smeared. Bold text uses the shipped 600. */
@@ -32,6 +44,12 @@
     select.appearance-none:disabled {
         cursor: default;
         opacity: 0.6;
+    }
+    /* The Mac app: the arrow over every control, as in any Mac app; the hand
+       stays on a text link alone (owner, 2026-12-14). */
+    .mac-app :is(.cursor-pointer, summary, label, select, [role="button"],
+                 a:is([class*="btn"], [class*="rounded"], [role="tab"], [role="menuitem"])) {
+        cursor: default;
     }
 }
 
@@ -121,7 +139,22 @@
     .card-columns { @apply grid items-start gap-x-4 xl:grid-cols-2; }
     .page-title { @apply text-xl font-semibold tracking-tight text-white; }
     .page-lead { @apply text-sm text-slate-400 mt-0.5; }
-    .card { @apply bg-[#1e293b] border border-white/10 rounded-xl; }
+    .card { @apply bg-card border border-card-edge rounded-xl; }
+    /* Something is working in this card or row right now (an AI run, a search, a scan, a read): a
+       quiet ground of its own, so it reads as apart from the tool around it (owner, 2026-12-14).
+       Text keeps its colours. Cards take .card-running; a part inside a card is a .job-row,
+       .job-row-running while it works. aso/tests/test_running_ground.py keeps every one on it. */
+    .card-running { @apply bg-[#25243f] border-purple-400/25; }
+    /* How the tool works, never the reader's own app (a tab's explainer, What connecting gives you,
+       a walkthrough, a locked preview's sample): one ground of its own on every page and tab, so it
+       never reads as one of the cards that hold the reader's data (owner, 2026-12-21). Its step
+       numbers and its button take the same hue. aso/tests/test_explainers.py keeps every one on it. */
+    .card-explainer { @apply rounded-xl border border-stone-300/20 bg-[#2a2723]; }
+    .explainer-step { @apply flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-stone-200/15 text-xs font-semibold text-stone-100; }
+    .explainer-icon { @apply flex h-10 w-10 items-center justify-center rounded-xl bg-stone-200/15 text-stone-100; }
+    .explainer-button { @apply inline-flex items-center gap-1.5 rounded-full border border-stone-300/40 bg-stone-200/10 px-3 py-1.5 text-xs font-medium text-stone-100 transition-colors hover:bg-stone-200/20; }
+    .job-row { @apply rounded-lg border border-white/5 bg-slate-800/50 px-3 py-2.5; }
+    .job-row-running { @apply bg-[#2a2850] border-purple-400/20; }
     /* The text hierarchy (docs/development/PRO_AND_CLICKABLE_TEXT_PLAN.md 4, 6):
        one typeface, each role one clear step from the next in size, weight or
        colour, and the page title always the largest text on the page.
@@ -167,6 +200,11 @@
     .notice-icon { @apply mt-0.5 h-4 w-4 shrink-0; }
     .notice-title { @apply font-semibold text-white; }
     .notice-step { @apply font-semibold text-white; }
+    /* In the Mac app the toolbar's Activity button shows what the pill would
+       (static/js/native-chrome.js); the pill stays, unseen, for its state and
+       the note that flies into it, and its panel opens under the toolbar. */
+    .native-chrome #activity-pill { @apply pointer-events-none absolute right-0 top-0 opacity-0; }
+    .native-chrome #activity-panel { @apply mt-2; }
     .notice-close { @apply -mr-1.5 -mt-1 ml-auto shrink-0 cursor-pointer rounded-md p-1 opacity-70 transition hover:bg-white/10 hover:opacity-100; }
     /* A notice that is one line inside a card (a To do line on Apps, aso/partials/todo_line.html):
        the same tones, thinner, with a small action in the notice's own colour (owner, 2026-11-18). */
@@ -179,9 +217,34 @@
     .hint-warning { @apply flex items-start gap-2 rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-200; }
     /* The same for guidance that warns of nothing (how to fill a field). */
     .hint-info { @apply flex items-start gap-2 rounded-lg bg-sky-500/10 px-3 py-2 text-xs text-sky-200; }
+    /* What is left before a screen's main action (aso/partials/left_to_do.html, aso/left_to_do.py,
+       static/js/left-to-do.js; owner, 2026-12-22): one thin amber card right above the main
+       button, a check per thing done and a ring per thing left, gone once nothing is left. */
+    .left-to-do { @apply max-w-2xl rounded-lg border border-amber-400/40 bg-[#3a2f12] px-3 py-2; }
+    .left-to-do-title { @apply text-sm font-semibold text-amber-100; }
+    .left-to-do-list { @apply mt-1 space-y-1; }
+    .left-to-do-row { @apply flex min-h-[1.875rem] items-center gap-2.5 text-sm; }
+    .left-to-do-mark { @apply flex h-[16px] w-[16px] shrink-0 items-center justify-center rounded-full border-[1.5px] border-amber-300 text-transparent; }
+    .left-to-do-mark svg { @apply h-[10px] w-[10px]; }
+    .left-to-do-row.is-done .left-to-do-mark { @apply border-green-600 bg-green-600 text-white; }
+    .left-to-do-text { @apply min-w-0 flex-1; }
+    .left-to-do-label { @apply text-slate-100; }
+    .left-to-do-row.is-done [data-left-open-text], .left-to-do-row:not(.is-done) [data-left-done-text] { @apply hidden; }
+    .left-to-do-hint { @apply block text-xs text-slate-300; }
+    .left-to-do-row.is-done .left-to-do-hint { @apply hidden; }
+    .left-to-do-act { @apply shrink-0 px-2.5 py-1 text-xs; }
+    .left-to-do-change { @apply shrink-0 text-xs; }
+    .left-to-do-row.is-done .left-to-do-act, .left-to-do-row:not(.is-done) .left-to-do-change { @apply hidden; }
     /* A button never wraps its label (owner, 2026-11-18): the row it sits in wraps as a whole. */
     .btn-primary { @apply inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-purple-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-purple-500 disabled:opacity-50 disabled:cursor-not-allowed; }
-    .btn-secondary { @apply inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-white/10 bg-slate-800 px-3 py-2 text-sm font-medium text-slate-200 transition-colors hover:bg-slate-700 hover:text-white; }
+    .btn-secondary { @apply inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-raised-edge bg-raised px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-raised-hover disabled:cursor-not-allowed disabled:opacity-50; }
+    /* The row of "Back to ..." (aso/partials/back_link.html): one gap under it on every page
+       (owner, 2026-12-19). */
+    .back-link-row { @apply mb-4; }
+    /* A page header's controls at its right edge. The App Store and Google Play switch is
+       always the last of them, so it stays in one place whichever store or state is shown
+       (owner, 2026-12-19). */
+    .page-controls { @apply flex h-9 shrink-0 items-center gap-2; }
     .btn-quiet { @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-1 text-sm text-sky-400 transition-colors hover:bg-sky-400/10 hover:text-sky-300; }
     /* An on/off switch (a submit button with role="switch"): the track, its
        knob and the label after it; aria-checked draws the state. */
@@ -191,13 +254,50 @@
     .switch-knob { @apply absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform; }
     .switch[aria-checked="true"] .switch-track { @apply bg-purple-600; }
     .switch[aria-checked="true"] .switch-knob { @apply translate-x-4; }
-    .chip { @apply inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium; }
+    .chip { @apply inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium; }
+    /* An answer card (Discover, Worth it?, aso/partials/play_market_body.html): a thick edge and a
+       solid chip in the answer's tone, then its reasons as a quiet list (owner, 2026-12-22). */
+    /* A numbered step that turns into a check once its left-to-do item is done (static/js/left-to-do.js). */
+    .step-mark { @apply inline-flex w-4 justify-start text-purple-300; }
+    .step-mark .step-ok { @apply hidden text-emerald-300; }
+    .step-mark.is-done .step-n { @apply hidden; }
+    .step-mark.is-done .step-ok { @apply inline-flex items-center; }
+    .verdict { @apply border-l-4; }
+    .verdict-word { @apply px-2.5 py-0.5 text-sm font-semibold; }
+    .verdict-dot { @apply mt-[0.45rem] h-1.5 w-1.5 shrink-0 rounded-full bg-slate-400; }
+    .verdict-good { @apply border-l-green-400; }
+    .verdict-good .verdict-word { @apply border-green-400/60 bg-[#14532d] text-green-100; }
+    .verdict-some { @apply border-l-sky-400; }
+    .verdict-some .verdict-word { @apply border-sky-400/60 bg-[#0c4a6e] text-sky-100; }
+    .verdict-low { @apply border-l-amber-400; }
+    .verdict-low .verdict-word { @apply border-amber-400/60 bg-[#713f12] text-amber-100; }
+    .verdict-collect { @apply border-l-cyan-400; }
+    .verdict-collect .verdict-word { @apply border-cyan-400/60 bg-[#164e63] text-cyan-100; }
+    .collecting { @apply text-cyan-300; }
+    /* The period a figure covers, under its label (aso/periods.py). */
+    .period { @apply block text-2xs font-normal normal-case tracking-normal text-slate-400; }
+    .period[data-tip] { @apply cursor-help; }
+    .verdict-none, .verdict-wait { @apply border-l-slate-500; }
+    .verdict-none .verdict-word, .verdict-wait .verdict-word { @apply border-slate-400/60 bg-slate-700 text-slate-100; }
+    .chip-quiet { @apply inline-flex shrink-0 items-center whitespace-nowrap rounded-full border border-white/15 bg-white/5 px-2 py-0.5 text-2xs font-medium text-slate-200; }
     .section-tab { @apply rounded-lg border border-transparent px-2.5 py-1 text-sm font-medium text-slate-300 transition-colors hover:bg-white/5 hover:text-white; }
+    /* The name of the store the Store tabs after it serve, set off by a hairline. */
+    /* A section's tabs (Discover, Store, Settings) stay under the app's bar while the page scrolls,
+       one solid band in the page's own colour; everything else scrolls, and nothing else on a page
+       stays put (owner, 2026-12-18: a see-through result header pinned under the toolbar left the
+       page scrolling above and through it). In the Mac app the toolbar is the window's own, so the
+       band sits at the top of the page; in a browser, under the top bar (h-12 and its border). */
+    .section-tabs-bar { @apply sticky top-0 z-30 mb-2 bg-slate-900 py-2; }
+    body:has(nav[aria-label="Main"]) .section-tabs-bar { top: calc(3rem + 1px); }
+    html:has(.section-tabs-bar) { scroll-padding-top: 7rem; }
+    .section-tab-group { @apply ml-2 border-l border-white/15 pl-4 text-xs text-slate-400; }
+    /* The first label of a bar has nothing before it to set it apart from. */
+    .section-tab-group-first { @apply ml-0 border-l-0 pl-0; }
     .section-tab-active { @apply rounded-lg border border-purple-500/30 bg-purple-600/20 px-2.5 py-1 text-sm font-medium text-purple-200; }
     /* A table column's header that sorts the table (aso/partials/sort_button.html and
        static/js/table-sort.js): its words and an up and down arrow, lit when it sorts. */
     .sort-button { @apply inline-flex cursor-pointer items-center gap-1 rounded font-medium transition-colors hover:text-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-400; }
-    .menu { @apply absolute right-0 top-full z-50 mt-2 w-80 rounded-xl border border-white/10 bg-[#1e293b] p-1.5 shadow-2xl shadow-black/40; }
+    .menu { @apply absolute right-0 top-full z-50 mt-2 w-80 rounded-xl border border-card-edge bg-card p-1.5 shadow-2xl shadow-black/40; }
     .menu-item { @apply flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm text-slate-200 transition-colors hover:bg-white/5 hover:text-white; }
     /* A menu row's icon ({% menu_icon %}): one outline set, muted, lit with
        its row; a row that deletes keeps its red. A row that opens another
