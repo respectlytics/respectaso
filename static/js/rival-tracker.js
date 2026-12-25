@@ -218,7 +218,7 @@
             dots.innerHTML = data.series.map(function (s) {
                 var rank = s.ranks[i];
                 return rank == null ? '' : '<circle cx="' + x(i) + '" cy="' + y(rank) + '" r="' + (s.is_tracked_app ? 4 : 3.5) +
-                    '" fill="' + s.color + '" stroke="#1e293b" stroke-width="1.5"/>';
+                    '" fill="' + s.color + '" stroke="#243147" stroke-width="1.5"/>';
             }).join('');
             var rows = data.series.slice().sort(function (a, b) {
                 var ra = a.ranks[i], rb = b.ranks[i];
@@ -374,12 +374,7 @@
         // The app chip: each option's value is the page (or setup) to open.
     });
 
-    // The app switcher: each app opens its page, or its setup when not followed.
-    if (window.CountryPicker && CountryPicker.get('rival-app-switch')) {
-        CountryPicker.onChange('rival-app-switch', function (values) {
-            if (values[0]) window.location.href = values[0];
-        });
-    }
+    // The app picker is static/js/rival-app-switch.js, shared with the Google Play side.
 
     if (window.TimeAgo) TimeAgo.start();
     check();

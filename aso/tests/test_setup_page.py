@@ -30,7 +30,8 @@ class InstallAndUpdateTest(TestCase):
     def test_the_mac_app_shows_how_to_update_the_app(self):
         html = self._page()
         self.assertIn("Updating to a New Version", html)
-        self.assertIn("Relaunch RespectASO", html)
+        self.assertIn("RespectASO saves it in Downloads and opens it", html)
+        self.assertIn("Restart RespectASO", html)
         self.assertNotIn("docker compose", html)
 
     def test_the_help_menu_opens_the_same_page_in_the_pro_build(self):

@@ -23,10 +23,10 @@ STATES = (STATE_FREE, STATE_UNLICENSED, STATE_EXPIRED)
 TAB_WORDS = {
     "autopilot": {"title": "Get found", "heading": "Get found in more searches on the App Store",
                   "lead": "AI rewrites your name, subtitle, keywords and promotional text. You approve every change."},
-    "pages": {"title": "Custom product pages",
+    "pages": {"title": "Custom product pages", "heading": "Custom product pages on the App Store",
               "lead": "Show the screenshots and words that fit each kind of search."},
-    "results": {"title": "Sales & growth", "lead": "What you earn, where downloads come from, and what changed after each release."},
-    "reviews": {"title": "Reviews", "lead": "Answer every review, by hand or drafted in the reviewer's language."},
+    "results": {"title": "Sales & growth", "heading": "Sales & growth on the App Store", "lead": "What you earn, where downloads come from, and what changed after each release."},
+    "reviews": {"title": "Reviews", "heading": "Reviews on the App Store", "lead": "Answer every review, by hand or drafted in the reviewer's language."},
 }
 
 # The call to action's headline on each tab: what that tab does for the reader.
@@ -122,6 +122,8 @@ SAMPLE_PAGES = {
 INTROS = {
     "autopilot": {"title": "Your words decide which searches find you",
                   "line": "Get found rewrites your name, subtitle, keywords and promotional text to match more searches."},
+    "play_found": {"title": "Your words decide which searches find you",
+                   "line": "Get found rewrites your title and descriptions so your app shows up in more Google Play searches."},
     "pages": {"title": "Show each search the screenshot that fits",
               "line": "A custom product page is your store page with its own first screenshot, for chosen searches."},
 }
@@ -133,6 +135,33 @@ SAMPLE_WORDS = (
     ("Subtitle", "Streaks, goals and routines", ("streaks", "goals")),
     ("Keywords", "planner,reminder,morning", ("habit planner", "morning routine")),
 )
+
+# The same picture on Google Play, which has no keyword field and reads the title and both
+# descriptions (owner, 2026-12-21: the tab said nothing of what it is for). Its sample app is the
+# one of every Google Play sample (aso/play_preview.py).
+PLAY_SAMPLE_WORDS = (
+    ("Title", "Moonpond: Rain Sounds", ("rain sounds", "moonpond")),
+    ("Short description", "White noise to fall asleep", ("white noise", "fall asleep")),
+    ("Full description", "Ocean waves, sleep timer", ("ocean waves", "sleep timer")),
+)
+# Get found on Google Play, in four stages: the intro's numbered steps and the walkthrough's titles.
+PLAY_STAGES = (
+    ("find", "Find the searches that bring people to your page", "From your Play Console, or the keywords you track."),
+    ("write", "AI rewrites your title, short and full description for them", "In each language, within Google Play's limits."),
+    ("approve", "You check every change", "Nothing changes on Google Play until you send it."),
+    ("live", "Google checks it, then it goes live", "Play Console shows where it stands."),
+)
+# A sample Google Play listing before and after a draft, for the walkthrough's second stage.
+PLAY_SAMPLE_LISTING = {
+    "before": {"title": "Moonpond: Sleep Sounds", "short": "Calm sounds that help you fall asleep.",
+               "matches": ("moonpond", "sleep sounds")},
+    "after": {"title": "Moonpond: Rain & Sleep Sounds", "short": "Rain sounds and white noise that help you fall asleep.",
+              "matches": ("rain sounds", "sleep sounds", "white noise", "fall asleep")},
+}
+# (field, new text) for the walkthrough's third stage; the full description is left out by the person.
+PLAY_SAMPLE_FIELDS = (("Title", "Moonpond: Rain & Sleep Sounds"),
+                      ("Short description", "Rain sounds and white noise that help you fall asleep."),
+                      ("Full description", ""))
 
 # Pages the sample app's AI suggests on the Search pages walkthrough, each
 # with the searches it is for; the first is the one picked.
@@ -224,12 +253,17 @@ def _chart() -> dict:
             "change_x": f"{x(SAMPLE_CHART['change']):.1f}", "dates": SAMPLE_CHART["dates"]}
 
 
-# (stars, reviewer, territory, title, body, drafted reply)
+# (stars, reviewer, territory, title, body, drafted reply, the reply's language): one in English and
+# one in German, so the picture shows each reply drafted in its reviewer's language (owner, 2026-12-18).
 SAMPLE_REVIEWS = (
-    (2, "mila_k", "Germany", "Erinnerungen kommen nicht",
+    (2, "mila_k", "United Kingdom", "Reminders stopped",
+     "Since the last update I don't get any reminders.",
+     ("Thanks for letting us know! Please turn notifications for Habito back on in Settings. "
+      "The next update fixes this."), "English"),
+    (3, "jonas_b", "Germany", "Erinnerungen kommen nicht",
      "Seit dem letzten Update bekomme ich keine Erinnerungen mehr.",
      ("Danke für den Hinweis! Bitte aktiviere die Mitteilungen für Habito in den Einstellungen erneut. "
-      "Mit dem nächsten Update ist das behoben.")),
+      "Mit dem nächsten Update ist das behoben."), "German"),
 )
 
 
@@ -238,7 +272,7 @@ def trust_lines(*, confirm_on: bool) -> tuple[str, ...]:
     (and its sample) that the person starts: true to the "When a draft you
     start is ready" setting."""
     first = "Nothing changes until you approve" if confirm_on else "Applies by itself when it is ready"
-    return (first, "Promotional text goes live at once, the rest when you submit it",
+    return (first, "Promotional text goes live at once, the rest once Apple approves your next version",
             "Restore puts any field back")
 
 
@@ -249,22 +283,53 @@ def sample_fields(locked: bool = True) -> list[dict]:
 
 
 def _review(row) -> dict:
-    stars, who, where, title, body, reply = row
+    stars, who, where, title, body, reply, language = row
     return {"stars": range(stars), "empty_stars": range(5 - stars), "rating": stars,
-            "reviewer": who, "territory": where, "title": title, "body": body, "reply": reply}
+            "reviewer": who, "territory": where, "title": title, "body": body, "reply": reply,
+            "language": language}
 
 
-def free_tabs(active: str) -> list[dict]:
-    """The Store tabs where the section has none of its own (the free
-    edition): four previews of this page (?tab=) and the Simulator's own."""
+def free_tabs(active: str, store: str = "app_store") -> list[dict]:
+    """The Store tabs where the section has none of its own (the free edition): the one bar
+    of the Pro edition (aso_pro/store/stores.py TABS), the same whichever store the preview
+    shows. A tab of both stores opens on ``store``; a tab of one store, on its own."""
     from django.urls import reverse
 
+    from .play_preview import STORE_TABS as PLAY
+
     base = reverse("aso:pro_promo_store")
-    tabs = [{"key": "autopilot", "label": TAB_WORDS["autopilot"]["title"], "url": base},
-            {"key": "simulator", "label": "Simulator", "url": reverse("aso:pro_promo_simulator")}]
-    tabs += [{"key": key, "label": TAB_WORDS[key]["title"], "url": f"{base}?tab={key}"}
-             for key in ("pages", "results", "reviews")]
-    return [dict(tab, active=tab["key"] == active) for tab in tabs]
+    play = f"{base}?store=google_play"
+
+    def both(key, play_key):
+        if store == "google_play":
+            return f"{play}&tab={play_key}"
+        return base if key == "autopilot" else f"{base}?tab={key}"
+
+    tabs = [{"key": "autopilot", "label": TAB_WORDS["autopilot"]["title"], "url": both("autopilot", "found")},
+            {"key": "results", "label": TAB_WORDS["results"]["title"], "url": both("results", "results")},
+            {"key": "reviews", "label": TAB_WORDS["reviews"]["title"], "url": both("reviews", "reviews")},
+            {"key": "simulator", "label": "Simulator", "url": reverse("aso:pro_promo_simulator"),
+             "group": "App Store"},
+            {"key": "pages", "label": TAB_WORDS["pages"]["title"], "url": f"{base}?tab=pages", "group": "App Store"},
+            {"key": "page", "label": PLAY["page"]["label"], "url": f"{play}&tab=page", "group": "Google Play"},
+            {"key": "health", "label": PLAY["health"]["label"], "url": f"{play}&tab=health",
+             "group": "Google Play"}]
+    return [dict(tab, active=tab["key"] == active, group=tab.get("group", "")) for tab in tabs]
+
+
+def _store_choices(tab: str) -> list[dict]:
+    """The free edition's App Store and Google Play switch (aso/play_preview.py), on a tab both
+    stores have, keeping the tab; a tab of one store has none, as in the Pro edition."""
+    from django.urls import reverse
+
+    from .play_preview import store_choices
+
+    play_tab = {"autopilot": "found", "results": "results", "reviews": "reviews"}.get(tab)
+    if play_tab is None:
+        return []
+    base = reverse("aso:pro_promo_store")
+    here = base if tab == "autopilot" else f"{base}?tab={tab}"
+    return store_choices("app_store", here, f"{base}?store=google_play&tab={play_tab}")
 
 
 def preview_context(state: str, *, license_url: str | None = None, tab: str | None = None,
@@ -291,6 +356,7 @@ def preview_context(state: str, *, license_url: str | None = None, tab: str | No
             "locked": locked,
             "tab": tab,
             "tabs": free_tabs(tab) if free else [],
+            "choices": _store_choices(tab) if free else [],
             "words": TAB_WORDS[tab],
             "why": explainer["why"],
             "flow": [{"icon": icon, "title": title, "line": line} for icon, title, line in explainer["steps"]],
@@ -308,7 +374,16 @@ def preview_context(state: str, *, license_url: str | None = None, tab: str | No
                            "conversion": v, "change": ch, "up": up}
                           for c, n, d, b, m, v, ch, up in SAMPLE_COUNTRIES],
             "effect": SAMPLE_EFFECT, "chart": _chart(),
-            "review": _review(SAMPLE_REVIEWS[0]),
+            "reviews": [_review(row) for row in SAMPLE_REVIEWS],
             "cta": cta or dict(pro_preview_words.cta("store", state, license_url), headline=TAB_HEADLINES[tab]),
         },
     }
+
+
+def intro_open(intro_id: str, first: bool) -> bool:
+    """Whether a tab's explainer opens: on the first meeting, until the person hides it once with
+    Hide, which is kept per install (aso/ui_state.py, "intro:<id>"; owner, 2026-12-21: it came back
+    on every visit)."""
+    from aso import ui_state
+
+    return first and not ui_state.notice_dismissed(f"intro:{intro_id}")

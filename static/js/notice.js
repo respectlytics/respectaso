@@ -39,7 +39,18 @@
         if (element) { element.classList.add('hidden'); }
     }
 
-    window.Notice = { show: show, hide: hide };
+    // Keep keys closed for good (a tab explainer's Hide, static/js/store.js).
+    function dismiss(keys) {
+        if (!url || !keys.length) { return; }
+        fetch(url, {
+            method: 'POST',
+            headers: { 'X-CSRFToken': csrf, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ keys: keys }),
+            keepalive: true
+        }).catch(function () { /* already closed on screen */ });
+    }
+
+    window.Notice = { show: show, hide: hide, dismiss: dismiss };
 
     document.addEventListener('click', function (event) {
         var button = event.target.closest('[data-notice-close]');
@@ -52,14 +63,7 @@
             fetch(button.dataset.dismissUrl, { method: 'POST', headers: { 'X-CSRFToken': csrf }, keepalive: true })
                 .catch(function () { /* already closed on screen */ });
         }
-        if (!url) { return; }
-        if (!keys.length) { return; }
         // Every key in one request: the app keeps them in one file, written whole.
-        fetch(url, {
-            method: 'POST',
-            headers: { 'X-CSRFToken': csrf, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ keys: keys }),
-            keepalive: true
-        }).catch(function () { /* already closed on screen */ });
+        dismiss(keys);
     });
 }());

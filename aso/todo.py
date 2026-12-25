@@ -45,6 +45,7 @@ class Line:
     url: str
     external: bool = False   # opens outside the app (App Store Connect)
     counts: bool = True      # False: news that asks for nothing
+    chip: str = ""           # a quiet label before the text, such as where the line comes from
 
     @property
     def topic(self) -> str:

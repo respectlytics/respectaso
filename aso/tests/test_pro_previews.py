@@ -174,14 +174,15 @@ def _store_tabs(html):
 @override_settings(ROOT_URLCONF=__name__)
 class FreeEditionStoreTabsTest(TestCase):
     """The free edition: the Simulator lives under Store, so its preview and
-    the Store previews show the same five tabs (DAILY_USE_PLAN.md step 1.4)."""
+    the Store previews show the Pro edition's one bar of seven (DAILY_USE_PLAN.md step 1.4)."""
 
-    FIVE = ("Get found", "Simulator", "Custom product pages", "Sales &amp; growth", "Reviews")
+    SEVEN = ("Get found", "Sales &amp; growth", "Reviews", "Simulator", "Custom product pages", "Store page",
+            "App health")
 
     def test_the_simulator_preview_shows_the_store_tabs_with_simulator_active(self):
         html = self.client.get(reverse("aso:pro_promo_simulator")).content.decode()
         tabs = _store_tabs(html)
-        self.assertEqual([label for label, _active in tabs], list(self.FIVE))
+        self.assertEqual([label for label, _active in tabs], list(self.SEVEN))
         self.assertEqual([label for label, active in tabs if active], ["Simulator"])
         self.assertNotIn('data-section-tabs="discover"', html)
         self.assertNotIn("aso_pro", html)
@@ -190,7 +191,7 @@ class FreeEditionStoreTabsTest(TestCase):
         for query in ("", "?tab=reviews"):
             with self.subTest(query=query):
                 html = self.client.get(reverse("aso:pro_promo_store") + query).content.decode()
-                self.assertEqual([label for label, _active in _store_tabs(html)], list(self.FIVE))
+                self.assertEqual([label for label, _active in _store_tabs(html)], list(self.SEVEN))
                 self.assertIn(f'href="{reverse("aso:pro_promo_simulator")}"', html)
 
     def test_every_store_tab_answers(self):
@@ -250,9 +251,15 @@ class SampleNamesNeverReachLivePagesTest(TestCase):
         return [reverse(f"aso_pro:{name}") for name in ("ai_researcher", "ai_competitor", "simulator")]
 
     def test_licensed_pages_do_not_render_them(self):
+        from contextlib import ExitStack
+        from unittest.mock import patch
+
         from django.test import Client, override_settings
 
-        with override_settings(DEBUG_SKIP_LICENSE=True):
+        with override_settings(DEBUG_SKIP_LICENSE=True), ExitStack() as stack:
+            if self._pro_pages():
+                # With an AI chosen: before one, Pro shows its own readable sample (aso_pro test_ai_setup_sample).
+                stack.enter_context(patch("aso_pro.views._has_ai_configured", return_value=True))
             for path in self._pro_pages():
                 html = Client().get(path).content.decode()
                 with self.subTest(path=path):

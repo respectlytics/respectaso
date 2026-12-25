@@ -8,6 +8,7 @@ build/
 
 # Django
 db.sqlite3
+default_*.sqlite3
 staticfiles/
 media/
 

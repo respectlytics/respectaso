@@ -3,7 +3,8 @@
  * drawn by base.html on every page.
  *
  * Opened by a click on any [data-add-app] (data-add-app="all" ticks every
- * app of the App Store Connect account), by ?add=1 or #add in the address on
+ * app on the store in each connected account, never one listed under Not on
+ * the store), by ?add=1 or #add in the address on
  * arrival, or by AddApp.open(opener). Escape and the X close it, and focus
  * goes back to what opened it.
  *
@@ -101,37 +102,60 @@
 
     // ------------------------------------------------ the account's apps
 
+    function sections() {
+        return Array.prototype.slice.call(dialog.querySelectorAll('[data-account-section]'));
+    }
+
+    function boxesOf(section, onStoreOnly) {
+        var selector = 'input[name="add-app-account"]' + (onStoreOnly ? ':not([data-not-on-store])' : '');
+        return Array.prototype.slice.call(section.querySelectorAll(selector));
+    }
+
     function accountBoxes() {
         return Array.prototype.slice.call(dialog.querySelectorAll('input[name="add-app-account"]'));
     }
 
-    function updateAccount() {
-        var button = el('add-app-account-button');
+    function updateAccount(section) {
+        if (!section) { sections().forEach(function (s) { updateAccount(s); }); return; }
+        var button = section.querySelector('[data-account-button]');
         if (!button || button.getAttribute('aria-busy') === 'true') { return; }
-        var boxes = accountBoxes();
-        var picked = boxes.filter(function (box) { return box.checked; }).length;
+        var picked = boxesOf(section).filter(function (box) { return box.checked; }).length;
         busy(button, false, picked === 0 ? 'Add apps' : (picked === 1 ? 'Add 1 app' : 'Add ' + picked + ' apps'));
         button.disabled = picked === 0;
-        var hint = el('add-app-account-hint');
+        var hint = section.querySelector('[data-account-hint]');
         if (hint) { hint.classList.toggle('hidden', picked > 0); }
-        var all = el('add-app-account-all');
+        // Select all covers the apps on the store only: one not on it is added by its own tick.
+        var all = section.querySelector('[data-account-all]');
         if (all) {
-            all.checked = picked > 0 && picked === boxes.length;
-            all.indeterminate = picked > 0 && picked < boxes.length;
+            var listed = boxesOf(section, true);
+            var ticked = listed.filter(function (box) { return box.checked; }).length;
+            all.checked = ticked > 0 && ticked === listed.length;
+            all.indeterminate = ticked > 0 && ticked < listed.length;
         }
     }
 
-    function lockAccount(on) {
-        accountBoxes().forEach(function (box) { box.disabled = on; });
-        var all = el('add-app-account-all');
+    function lockAccount(section, on) {
+        boxesOf(section).forEach(function (box) { box.disabled = on; });
+        var all = section.querySelector('[data-account-all]');
         if (all) { all.disabled = on; }
     }
 
-    // With every account app added, the dialog is search and manual only.
-    function dropAccountIfEmpty() {
-        var section = el('add-app-account');
-        if (!section || accountBoxes().length) { return; }
+    // A section with every app added goes; with none left, the dialog is search and manual only.
+    function dropAccountIfEmpty(section) {
+        ['[data-account-list]', '[data-account-hidden]'].forEach(function (selector) {
+            var list = section.querySelector(selector);
+            if (list && !list.querySelector('li')) {
+                if (selector === '[data-account-hidden]') {
+                    var title = list.previousElementSibling;
+                    if (title) { title.previousElementSibling.remove(); title.remove(); }
+                }
+                list.remove();
+            }
+        });
+        if (boxesOf(section).length) { return; }
         section.remove();
+        var left = sections();
+        if (left.length) { left[0].classList.remove('mt-5', 'border-t', 'border-white/5', 'pt-4'); return; }
         var search = el('add-app-search');
         search.classList.remove('mt-5', 'border-t', 'border-white/5', 'pt-4');
         var heading = search.querySelector('h3');
@@ -140,23 +164,27 @@
         if (label) { label.classList.remove('mt-2'); }
     }
 
-    function addAccountApps() {
-        var section = el('add-app-account');
-        var button = el('add-app-account-button');
-        var picked = accountBoxes().filter(function (box) { return box.checked; });
-        if (!section || !picked.length || button.disabled) { return; }
-        lockAccount(true);
-        busy(button, true, picked.length === 1 ? 'Adding 1 app…' : 'Adding ' + picked.length + ' apps…');
-        post(section.dataset.url, {ids: picked.map(function (box) { return box.value; })}).then(function (data) {
+    function addAccountApps(section) {
+        var button = section.querySelector('[data-account-button]');
+        var picked = boxesOf(section).filter(function (box) { return box.checked; });
+        if (!picked.length || button.disabled) { return; }
+        var join = {};
+        picked.forEach(function (box) {
+            var select = section.querySelector('[data-join="' + box.value + '"]');
+            if (select) { join[box.value] = select.value; }
+        });
+        lockAccount(section, true);
+        busy(button, true, picked.length === 1 ? 'Adding 1 app\u2026' : 'Adding ' + picked.length + ' apps\u2026');
+        post(section.dataset.url, {ids: picked.map(function (box) { return box.value; }), join: join}).then(function (data) {
             picked.forEach(function (box) { box.closest('li').remove(); });
             done(data);
         }).catch(function (error) {
             say(error.message, 'error');
         }).finally(function () {
-            lockAccount(false);
+            lockAccount(section, false);
             busy(button, false);
-            updateAccount();
-            dropAccountIfEmpty();
+            updateAccount(section);
+            dropAccountIfEmpty(section);
         });
     }
 
@@ -287,11 +315,14 @@
         showResults([], '');
         el('add-app-manual').open = false;
         var all = !!(options && options.all);
-        accountBoxes().forEach(function (box) { box.checked = all; });
+        // "Add all" ticks the apps on the store, never one that is not.
+        accountBoxes().forEach(function (box) { box.checked = all && !box.hasAttribute('data-not-on-store'); });
         updateAccount();
         if (!dialog.open) { dialog.showModal(); }
         var first = accountBoxes()[0];
-        var target = all && first ? el('add-app-account-button') : (first || el('app-search-input'));
+        var firstSection = sections()[0];
+        var target = all && first && firstSection ? firstSection.querySelector('[data-account-button]')
+            : (first || el('app-search-input'));
         target.focus();
     }
 
@@ -314,13 +345,17 @@
     });
 
     dialog.addEventListener('change', function (event) {
-        if (event.target.id === 'add-app-account-all') {
-            accountBoxes().forEach(function (box) { box.checked = event.target.checked; });
+        var section = event.target.closest && event.target.closest('[data-account-section]');
+        if (section && event.target.hasAttribute('data-account-all')) {
+            boxesOf(section, true).forEach(function (box) { box.checked = event.target.checked; });
         }
-        if (event.target.name === 'add-app-account' || event.target.id === 'add-app-account-all') { updateAccount(); }
+        if (section && (event.target.name === 'add-app-account' || event.target.hasAttribute('data-account-all'))) {
+            updateAccount(section);
+        }
     });
-    var accountButton = el('add-app-account-button');
-    if (accountButton) { accountButton.addEventListener('click', addAccountApps); }
+    sections().forEach(function (section) {
+        section.querySelector('[data-account-button]').addEventListener('click', function () { addAccountApps(section); });
+    });
     el('app-search-input').addEventListener('input', search);
     // Enter in the search field searches at once.
     el('app-search-input').addEventListener('keydown', function (event) {

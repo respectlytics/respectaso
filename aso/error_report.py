@@ -284,6 +284,14 @@ def report(exc: BaseException, request=None) -> str:
             message = _message(item, REPORT_MESSAGE_LIMIT)
             if message:
                 lines.append(f"Message: {message}")
+            # What another system answered in its own words (a store's error code and detail),
+            # read through the same redaction as the message.
+            for label, name in (("Answer code", "apple_code"), ("Answer", "detail"), ("Reasons", "reasons")):
+                value = getattr(item, name, None)
+                if isinstance(value, (tuple, list)):
+                    value = ", ".join(str(v) for v in value)
+                if value:
+                    lines.append(f"{label}: {clean(str(value))[:REPORT_MESSAGE_LIMIT]}")
             for name, line, function in _frames(item)[-25:]:
                 lines.append(f"  {name}:{line} in {function}")
     except Exception as failure:  # noqa: BLE001 (a partial report is better than none)

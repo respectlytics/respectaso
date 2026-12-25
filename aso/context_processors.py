@@ -181,37 +181,40 @@ def pro_button(request):
 # step 1). Pages listed nowhere (the Help pages) light none.
 NAV_SECTIONS = {
     "apps": {"apps"},
-    "keywords": {"dashboard"},
-    "discover": {"ai_researcher", "ai_competitor", "top_terms", "opportunity",
-                 "pro_promo_researcher", "pro_promo_competitor", "pro_promo_top_terms"},
-    "store": {"store_autopilot", "simulator", "store_pages", "store_results", "store_reviews",
+    "keywords": {"dashboard", "keywords_google_play", "pro_promo_play_searches"},
+    "discover": {"ai_researcher", "ai_competitor", "top_terms", "opportunity", "play_market",
+                 "pro_promo_researcher", "pro_promo_competitor", "pro_promo_top_terms", "pro_promo_google_play"},
+    "store": {"store_autopilot", "simulator", "store_page", "store_pages", "store_results", "store_reviews", "store_health",
               "pro_promo_store", "pro_promo_simulator", "store_how", "store_pages_how"},
-    "rivals": {"rival_tracker", "rival_setup", "pro_promo_rival_tracker"},
-    "settings": {"settings_ai", "settings_license", "settings_popularity", "settings_asc",
-                 "settings_mcp", "settings_mac_app", "apple_ads_setup"},
+    "rivals": {"rival_tracker", "rival_setup", "pro_promo_rival_tracker", "play_rivals"},
+    "settings": {"settings_ai", "settings_license", "settings_popularity", "settings_asc", "settings_play",
+                 "settings_mcp", "settings_mac_app", "apple_ads_setup", "pro_promo_play_settings"},
 }
 
 # Discover's tabs, in order: key, label, the Pro edition's url, the free
-# edition's url (UI_REDESIGN_PLAN.md 3.2).
+# edition's url (UI_REDESIGN_PLAN.md 3.2), and the store whose data the tab reads, which the bar
+# names before each store's tabs as the Store bar does (owner, 2026-12-16: AI Researcher read as
+# if it searched Google Play too).
 DISCOVER_TABS = (
-    ("ai_researcher", "AI Researcher", "aso_pro:ai_researcher", "aso:pro_promo_researcher"),
-    ("ai_competitor", "AI Competitor", "aso_pro:ai_competitor", "aso:pro_promo_competitor"),
-    ("top_terms", "Top Terms", "aso_pro:top_terms", "aso:pro_promo_top_terms"),
-    ("opportunity", "Countries", "aso:opportunity", "aso:opportunity"),
+    ("ai_researcher", "AI Researcher", "aso_pro:ai_researcher", "aso:pro_promo_researcher", "App Store"),
+    ("ai_competitor", "AI Competitor", "aso_pro:ai_competitor", "aso:pro_promo_competitor", "App Store"),
+    ("top_terms", "Top Terms", "aso_pro:top_terms", "aso:pro_promo_top_terms", "App Store"),
+    ("opportunity", "Countries", "aso:opportunity", "aso:opportunity", "App Store"),
+    ("google_play", "Worth it?", "aso_pro:play_market", "aso:pro_promo_google_play", "Google Play"),
 )
 # The Pro features behind a tab or a section, by aso.pro_preview_words key:
 # without Pro they carry a lock and say what they do for the reader.
-PRO_TABS = {"ai_researcher": "researcher", "ai_competitor": "competitor", "top_terms": "top_terms"}
+PRO_TABS = {"ai_researcher": "researcher", "ai_competitor": "competitor", "top_terms": "top_terms",
+            "google_play": "google_play"}
 PRO_SECTIONS = {"store": "store", "rivals": "rival_tracker"}
-# Store's tabs, in order (Pro edition only): key, label, url name. The free
-# edition draws the same five from aso.store_preview.free_tabs().
-STORE_TABS = (
-    ("store_autopilot", "Get found", "aso_pro:store_autopilot"),
-    ("simulator", "Simulator", "aso_pro:simulator"),
-    ("store_pages", "Custom product pages", "aso_pro:store_pages"),
-    ("store_results", "Sales & growth", "aso_pro:store_results"),
-    ("store_reviews", "Reviews", "aso_pro:store_reviews"),
-)
+def _store_tabs(name: str) -> list[dict]:
+    """The Pro edition's Store tab bar: aso_pro.store.stores.tabs(), its one source, so a page that
+    passes no bar of its own draws the same one (until 2026-12-19 a second list here left out
+    Google Play's tabs on Store pages with no app). The free edition draws
+    aso.store_preview.free_tabs()."""
+    from aso_pro.store import stores
+
+    return stores.tabs(None, name)
 
 
 def pro_benefit(feature: str) -> str:
@@ -228,6 +231,7 @@ _DISCOVER_TAB_OF = {
     "ai_competitor": "ai_competitor", "pro_promo_competitor": "ai_competitor",
     "top_terms": "top_terms", "pro_promo_top_terms": "top_terms",
     "opportunity": "opportunity",
+    "play_market": "google_play", "pro_promo_google_play": "google_play",
 }
 
 
@@ -256,15 +260,18 @@ def nav(request):
     and section_locks does the same for the Store and Rivals sections; links:
     the outside addresses the bar and the Help menu open; routine_url: Help,
     Your routine, a Pro page, empty without a Pro license (so its links on the
-    Help menu and on Apps are not drawn). Never breaks a page render.
+    Help menu and on Apps are not drawn); native_chrome: the Mac app's toolbar
+    and menu bar stand in for the top bar (aso/desktop_bridge.py, chrome).
+    Never breaks a page render.
     """
     from django.urls import reverse
 
     from . import links, ui_memory
-    from .desktop_bridge import is_desktop_app
+    from .desktop_bridge import has_native_chrome, is_desktop_app
     from .pro_access import has_pro_license
 
     context = {
+        "native_chrome": has_native_chrome(),
         "nav_section": "", "nav_tab": "", "todo_count": _todo_count(request), "discover_url": "", "discover_tabs": [],
         "settings_tabs": [], "store_tabs": [], "settings_url": "", "setup_guide_url": "", "section_locks": {},
         "routine_url": "",
@@ -290,16 +297,20 @@ def nav(request):
         if pro and not locked:
             context["routine_url"] = reverse("aso_pro:routine")   # Help: Your routine, a Pro page
         discover_tabs = []
-        for key, label, pro_url, free_url in DISCOVER_TABS:
+        for key, label, pro_url, free_url, group in DISCOVER_TABS:
             url = reverse(pro_url if pro else free_url)
             tab_locked = locked and key in PRO_TABS
-            discover_tabs.append({"key": key, "label": label, "url": url, "active": key == tab,
+            discover_tabs.append({"key": key, "label": label, "url": url, "active": key == tab, "group": group,
                                   "locked": tab_locked,
                                   "benefit": pro_benefit(PRO_TABS[key]) if tab_locked else ""})
             if key == remembered:
                 context["discover_url"] = url
         if not context["discover_url"]:
             context["discover_url"] = discover_tabs[0]["url"]
+        from . import sections
+
+        sections.remember(request, name)
+        context.update({f"{key}_url": reverse("aso:section", args=[key]) for key in sections.PAGES})
 
         settings_tabs = []
         if pro:
@@ -307,8 +318,11 @@ def nav(request):
         settings_tabs.append(("settings_popularity", "Apple Ads", reverse("aso:settings_popularity")))
         if pro:
             settings_tabs.append(("settings_asc", "App Store Connect", reverse("aso_pro:settings_asc")))
+            settings_tabs.append(("settings_play", "Google Play", reverse("aso_pro:settings_play")))
             settings_tabs.append(("settings_license", "License", reverse("aso_pro:settings_license")))
             settings_tabs.append(("settings_mcp", "MCP", reverse("aso_pro:settings_mcp")))
+        else:
+            settings_tabs.append(("settings_play", "Google Play", reverse("aso:pro_promo_play_settings")))
         if is_desktop_app():
             settings_tabs.append(("settings_mac_app", "Mac App", reverse("aso:settings_mac_app")))
 
@@ -316,13 +330,13 @@ def nav(request):
             "nav_section": section,
             "nav_tab": name,
             "discover_tabs": discover_tabs,
-            "store_tabs": ([{"key": key, "label": label, "url": reverse(url), "active": key == name}
-                            for key, label, url in STORE_TABS] if pro else []),
+            "store_tabs": _store_tabs(name) if pro else [],
             "section_locks": ({key: pro_benefit(feature) for key, feature in PRO_SECTIONS.items()}
                               if locked else {}),
             "settings_tabs": [
                 {"key": key, "label": label, "url": url,
-                 "active": key == name or (key == "settings_popularity" and name == "apple_ads_setup")}
+                 "active": key == name or (key == "settings_popularity" and name == "apple_ads_setup")
+                           or (key == "settings_play" and name == "pro_promo_play_settings")}
                 for key, label, url in settings_tabs
             ],
             "settings_url": settings_tabs[0][2],

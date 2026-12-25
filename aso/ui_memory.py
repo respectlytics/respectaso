@@ -48,6 +48,10 @@ APP_SUMMARY_FOLDED = "app_summary_folded"
 COUNTRY_PICKS = "country_picks"
 APPS_PERIOD = "apps_period"
 DISCOVER_TAB = "discover_tab"
+# The page of a section shown last, which the bar reopens (aso/sections.py).
+KEYWORDS_PAGE = "keywords_page"   # Keywords on the App Store or on Google Play
+STORE_TAB = "store_tab"           # the Store tab
+RIVALS_PAGE = "rivals_page"       # Rival Tracker on the App Store or on Google Play
 CURRENT_APP = "current_app"
 
 # The pickers that remember their countries (the memory_key of

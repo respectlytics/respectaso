@@ -25,7 +25,7 @@ Free-tier module: names aso_pro routes only as strings resolved when present.
 
 from __future__ import annotations
 
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 # What each page of the app is called in "Back to ...".
 PAGE_NAMES = {
@@ -36,11 +36,15 @@ PAGE_NAMES = {
     "top_terms": "Top Terms", "pro_promo_top_terms": "Top Terms",
     "opportunity": "Countries",
     "simulator": "Simulator", "pro_promo_simulator": "Simulator",
-    "rival_tracker": "Rival Tracker", "pro_promo_rival_tracker": "Rival Tracker",
+    "rival_tracker": "Rival Tracker", "pro_promo_rival_tracker": "Rival Tracker", "play_rivals": "Rival Tracker",
+    "play_market": "Discover", "pro_promo_google_play": "Discover",
+    "keywords_google_play": "Keywords", "pro_promo_play_searches": "Keywords",
+    "store_page": "Store page", "store_health": "App health",
     "rival_setup": "Rival Tracker setup",
     "settings_ai": "AI settings",
     "settings_popularity": "Apple Ads settings",
     "settings_asc": "App Store Connect settings",
+    "settings_play": "Google Play settings", "pro_promo_play_settings": "Google Play settings",
     "store_autopilot": "Get found", "store_pages": "Custom product pages", "store_results": "Sales & growth",
     "store_reviews": "Reviews",
     "store_how": "How Get found works", "store_pages_how": "How custom product pages work",
@@ -62,6 +66,8 @@ BACK = {
     "settings_ai": ("settings", "aso:apps"),
     "settings_popularity": ("settings", "aso:apps"),
     "settings_asc": ("settings", "aso:apps"),
+    "settings_play": ("settings", "aso:apps"),
+    "pro_promo_play_settings": ("settings", "aso:apps"),
     "settings_license": ("settings", "aso:apps"),
     "settings_mcp": ("settings", "aso:apps"),
     "settings_mac_app": ("settings", "aso:apps"),
@@ -81,7 +87,8 @@ TOP_LEVEL = {
     "apps", "dashboard", "opportunity", "ai_researcher", "ai_competitor", "top_terms", "simulator", "rival_tracker",
     "pro_promo_researcher", "pro_promo_competitor", "pro_promo_top_terms", "pro_promo_simulator",
     "pro_promo_rival_tracker", "store_autopilot", "store_pages", "store_results", "store_reviews",
-    "pro_promo_store",
+    "pro_promo_store", "play_rivals", "play_market", "pro_promo_google_play", "keywords_google_play",
+    "pro_promo_play_searches", "store_page", "store_health",
 }
 
 SESSION_PREFIX = "back_to:"
@@ -120,6 +127,19 @@ def _referring_page(request):
     return _page_at(parts)
 
 
+def _returned_to(request) -> bool:
+    """The reader came back here from a page they opened from here: the page before carried
+    ``back`` pointing at this one (its "Back to ..." link, or the browser's own back). Such an
+    arrival is a return, never a new origin: Settings, Google Play, a sample opened from it and
+    Back led to "Back to Keywords" on Settings (owner, 2026-12-19)."""
+    referrer = request.headers.get("Referer") or ""
+    parts = urlsplit(referrer)
+    if not referrer or (parts.netloc and parts.netloc != request.get_host()):
+        return False
+    back = (parse_qs(parts.query).get("back") or [""])[0]
+    return back.startswith("/") and urlsplit(back).path == request.path
+
+
 def _origin(session, place: str, parent: str) -> dict:
     """Where a place leads back to: its stored origin, else its parent."""
     from django.urls import NoReverseMatch, reverse
@@ -143,6 +163,10 @@ def back_link(request) -> dict | None:
         jumped = _jumped_from(request)
         if jumped is None or jumped[1] == name:
             return None
+        # Coming from a page that leads back here (setup's "Open Rival Tracker") is a
+        # return: the two would otherwise lead back to each other for ever (2026-12-16).
+        if BACK.get(jumped[1], (None, ""))[1].split(":", 1)[-1] == name:
+            return None
         return {"url": jumped[0], "label": PAGE_NAMES[jumped[1]]}
     if name not in BACK:
         return None
@@ -151,6 +175,8 @@ def back_link(request) -> dict | None:
     key = SESSION_PREFIX + place
 
     came_from = _jumped_from(request) or _referring_page(request)
+    if came_from is not None and not request.GET.get("back") and _returned_to(request):
+        came_from = None
     if came_from is not None:
         path, ref_name = came_from
         ref_place = BACK.get(ref_name, (None, None))

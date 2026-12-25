@@ -342,7 +342,7 @@ class EndpointTest(ScanTestBase):
         from aso import countries
 
         html = self.client.get(reverse("aso:opportunity")).content.decode()
-        self.assertIn("Find the countries where a keyword is worth chasing.", html)
+        self.assertIn("Find the countries where a keyword is worth chasing on the App Store.", html)
         self.assertIn(f"Any of the {len(countries.CODES)} App Store countries.", html)
         self.assertNotIn("Covers all", html)
 

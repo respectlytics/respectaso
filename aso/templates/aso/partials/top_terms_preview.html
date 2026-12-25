@@ -30,7 +30,7 @@ the real column set.
 
 <!-- Movers + new entries -->
 <div class="grid md:grid-cols-3 gap-4 mb-4 select-none" aria-hidden="true">
-    <section class="card flex flex-col">
+    <section class="card-explainer flex flex-col">
         <h2 class="card-title px-4 pt-4 pb-2 flex items-center justify-between text-emerald-300">
             <span>Climbing this week</span>
                     </h2>
@@ -48,7 +48,7 @@ the real column set.
         </ul>
         {% if preview.risers|length > 5 %}<div class="px-2 pb-2 mt-auto"><span class="btn-quiet text-xs">Show all {{ preview.risers|length }}</span></div>{% endif %}
     </section>
-    <section class="card flex flex-col">
+    <section class="card-explainer flex flex-col">
         <h2 class="text-sm font-semibold text-red-300 px-4 pt-4 pb-2 flex items-center justify-between">
             <span>Falling this week</span>
                     </h2>
@@ -66,7 +66,7 @@ the real column set.
         </ul>
         {% if preview.fallers|length > 5 %}<div class="px-2 pb-2 mt-auto"><span class="btn-quiet text-xs">Show all {{ preview.fallers|length }}</span></div>{% endif %}
     </section>
-    <section class="card flex flex-col">
+    <section class="card-explainer flex flex-col">
         <h2 class="card-title text-sky-300 px-4 pt-4 pb-2 flex items-center justify-between">
             <span>New this week</span>
                     </h2>
@@ -87,7 +87,7 @@ the real column set.
 </div>
 
 <!-- Terms table, fading into the call to action -->
-<section class="relative card overflow-hidden">
+<section class="relative card-explainer overflow-hidden">
     <div class="px-4 py-3 border-b border-white/5 flex items-center justify-between">
         <p class="text-xs text-slate-400">
             {{ preview.rows|length }} sample terms · the live page lists up to 500 per category and storefront, week by week
@@ -122,7 +122,7 @@ the real column set.
             </tbody>
         </table>
     </div>
-    <div class="absolute inset-x-0 bottom-0 h-72 bg-gradient-to-t from-[#1e293b] via-[#1e293b]/90 to-transparent pointer-events-none"></div>
+    <div class="absolute inset-x-0 bottom-0 h-72 bg-gradient-to-t from-[#2a2723] via-[#2a2723]/90 to-transparent pointer-events-none"></div>
     <div class="absolute inset-x-0 bottom-8 flex justify-center px-4">
         <div class="bg-slate-900 border border-white/10 rounded-xl shadow-xl px-4 py-3 flex flex-wrap items-center gap-4 max-w-3xl">
             <div class="w-10 h-10 rounded-full bg-sky-500/15 flex items-center justify-center flex-shrink-0">

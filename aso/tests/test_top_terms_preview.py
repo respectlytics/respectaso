@@ -180,7 +180,7 @@ class FreeEditionPageTest(PopularityViewTestBase):
         response = pro_promo_top_terms_view(request)
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Top Search Terms")
-        self.assertContains(response, "See what people search for this week")
+        self.assertContains(response, "See what people search for on the App Store this week")
         self.assertContains(response, "Get Pro for Mac")
         self.assertContains(response, PRO_PAGE_URL)
         self.assertContains(response, "Preview with sample data")

@@ -20,6 +20,10 @@
     var JP = window.JobPolling;
     var POLL_MS = 3000;
     var PAUSED_POLL_MS = 15000;
+    // The period the App Store's ratings cover, under their labels: drawn once by the page
+    // (aso/periods.py, the period tag) so the words live in one place.
+    var periodTemplate = document.getElementById('period-app-store');
+    var PERIOD_APP_STORE = periodTemplate ? periodTemplate.innerHTML.trim() : '';
 
     var cfg = null;          // urls and tokens from the template
     var state = null;        // the last scan payload
@@ -210,6 +214,8 @@
         var done = scan.status === 'completed' || scan.status === 'cancelled';
 
         JP.toggle('osp-spinner', running);
+        var card = document.getElementById('opp-card');
+        if (card) { card.classList.toggle('card-running', running); }
         JP.toggle('osp-pause', running);
         JP.toggle('osp-resume', paused);
         JP.toggle('osp-discard', paused || queued);
@@ -425,11 +431,11 @@
                 <h4 class="section-label mb-2">Top ${competitors.length} competitors</h4>
                 <table class="w-full text-sm text-left">
                     <thead>
-                        <tr class="border-b border-white/10">
+                        <tr class="border-b border-white/10 align-top">
                             <th class="px-2 py-1.5 text-xs text-slate-400 whitespace-nowrap">#</th>
                             <th class="px-2 py-1.5 text-xs text-slate-400">App</th>
-                            <th class="px-2 py-1.5 text-xs text-slate-400 whitespace-nowrap">Rating</th>
-                            <th class="px-2 py-1.5 text-xs text-slate-400 whitespace-nowrap">Ratings</th>
+                            <th class="px-2 py-1.5 text-xs text-slate-400 whitespace-nowrap">Avg. Rating${PERIOD_APP_STORE}</th>
+                            <th class="px-2 py-1.5 text-xs text-slate-400 whitespace-nowrap"># Ratings${PERIOD_APP_STORE}</th>
                             <th class="px-2 py-1.5 text-xs text-slate-400 whitespace-nowrap">Genre</th>
                             <th class="px-2 py-1.5 text-xs text-slate-400 whitespace-nowrap">Price</th>
                             <th class="px-2 py-1.5 text-xs text-slate-400 whitespace-nowrap">Released</th>
@@ -557,15 +563,13 @@
                       'Difficulty', 'Difficulty label', 'Classification', 'Competitors',
                       'Top competitor'];
         if (hasApp) { header.push('Your rank'); }
-        var lines = [header.join(',')];
+        var lines = [csvLine(header)];
         rows.forEach(function (r, i) {
-            lines.push([
-                i + 1, '"' + (r.country_name || '').replace(/"/g, '""') + '"',
-                (r.country || '').toUpperCase(), '"' + (r.region || '') + '"',
-                r.opportunity, r.popularity === null ? '' : r.popularity,
-                r.difficulty, '"' + r.difficulty_label + '"', '"' + r.classification + '"',
-                r.competitor_count, '"' + (r.top_competitor || '').replace(/"/g, '""') + '"'
-            ].concat(hasApp ? [r.app_rank || ''] : []).join(','));
+            lines.push(csvLine([
+                i + 1, r.country_name, (r.country || '').toUpperCase(), r.region,
+                r.opportunity, r.popularity, r.difficulty, r.difficulty_label,
+                r.classification, r.competitor_count, r.top_competitor
+            ].concat(hasApp ? [r.app_rank || ''] : [])));
         });
         var csv = lines.join('\n');
         var name = 'opportunity-' + (state ? state.keyword.replace(/[^\p{L}\p{M}\p{N}]+/gu, '-') : 'scan') + '.csv';

@@ -51,6 +51,8 @@
             link.setAttribute('href', state.link_url);
         }
         toggle('sjs-spinner', state.icon === 'spinner');
+        var row = byId('search-job-strip');
+        if (row) { row.classList.toggle('job-row-running', state.icon === 'spinner'); }
         toggle('sjs-pause-icon', state.icon === 'pause');
         toggle('sjs-done-icon', state.icon === 'done');
         toggle('sjs-bar', !!state.show_bar);

@@ -11,6 +11,7 @@ desktop/mac_integration.py holds that native side.
 """
 
 import os
+import re
 import socket
 import sys
 import threading
@@ -18,6 +19,8 @@ import time
 from pathlib import Path
 
 INSTANCE_LOCK = ".instance.lock"
+# How long a newer copy waits for an older running one to quit and let go.
+QUIT_WAIT_SECONDS = 20
 
 # The open lock file of acquire_instance_lock(), held until the process ends.
 _held: dict = {}
@@ -35,15 +38,34 @@ def get_base_dir():
 
 
 def get_data_dir():
-    """Return ~/Library/Application Support/RespectASO/, creating it if needed."""
-    data_dir = Path.home() / "Library" / "Application Support" / "RespectASO"
+    """Return ~/Library/Application Support/RespectASO/, creating it if needed;
+    RESPECTASO_DATA_DIR names another folder, for a trial copy run from the
+    source (scripts/try_mac_app.sh), so it never touches the real data."""
+    other = os.environ.get("RESPECTASO_DATA_DIR", "").strip()
+    data_dir = Path(other).expanduser() if other else Path.home() / "Library" / "Application Support" / "RespectASO"
     data_dir.mkdir(parents=True, exist_ok=True)
     return data_dir
 
 
-def acquire_instance_lock(data_dir):
+def app_version(base_dir):
+    """This copy's version, read before Django is set up: from the bundle's
+    Info.plist, which the spec writes from core/settings.py, or from
+    core/settings.py itself in a source run. "" when it cannot be read."""
+    from aso.desktop_bridge import bundle_version, running_bundle
+
+    if getattr(sys, "frozen", False):
+        return bundle_version(running_bundle())
+    try:
+        text = (Path(base_dir) / "core" / "settings.py").read_text(encoding="utf-8")
+    except OSError:
+        return ""
+    match = re.search(r'^VERSION\s*=\s*["\']([^"\']+)["\']', text, re.MULTILINE)
+    return match.group(1) if match else ""
+
+
+def acquire_instance_lock(data_dir, version=""):
     """Hold <data dir>/.instance.lock for as long as this process runs, with
-    this process's id written in it.
+    this process's id and this copy's version written in it.
 
     One data folder, one running app: two copies of RespectASO (one in
     Applications and one still on the disk image, or a source run next to
@@ -59,23 +81,42 @@ def acquire_instance_lock(data_dir):
         handle.close()
         return None
     handle.truncate(0)
-    handle.write(str(os.getpid()))
+    handle.write(f"{os.getpid()} {version}".strip())
     handle.flush()
     return handle
 
 
-def hand_over_to_running_instance(data_dir):
-    """Another RespectASO already runs on this data folder: bring that very
-    process's window forward through LaunchServices (the same reopen a Dock
-    click sends), then stop this one. The holder is found by the process id
-    in the lock file, never by bundle identifier: another copy of the app on
-    another data folder must not be the one that comes forward."""
+def lock_holder(data_dir):
+    """(process id, version) written in the lock file; 0 and "" when unknown.
+    Copies from before versions were written wrote the process id alone."""
+    try:
+        parts = (data_dir / INSTANCE_LOCK).read_text().split()
+    except OSError:
+        return 0, ""
+    pid = int(parts[0]) if parts and parts[0].isdigit() else 0
+    return pid, (parts[1] if len(parts) > 1 else "")
+
+
+def hand_over_to_running_instance(data_dir, version=""):
+    """Another RespectASO already runs on this data folder.
+
+    When that copy is older (the app was updated while the old one kept
+    running in the menu bar), ask it to quit as ⌘Q would, wait for it to let
+    go of the lock and return the lock, so this newer copy starts in its
+    place: otherwise opening the new version would only bring the old one
+    forward, still offering the update just installed. Never forced: a copy
+    that does not quit in QUIT_WAIT_SECONDS is brought forward as before.
+
+    Otherwise bring that very process's window forward through LaunchServices
+    (the same reopen a Dock click sends), then stop this one. The holder is
+    found by the process id in the lock file, never by bundle identifier:
+    another copy of the app on another data folder must not be the one that
+    comes forward."""
     import subprocess
 
-    try:
-        holder = int((data_dir / INSTANCE_LOCK).read_text().strip() or 0)
-    except (OSError, ValueError):
-        holder = 0
+    from aso.desktop_bridge import is_older
+
+    holder, their_version = lock_holder(data_dir)
     try:
         from AppKit import NSRunningApplication  # type: ignore[attr-defined]
     except ImportError:
@@ -83,6 +124,14 @@ def hand_over_to_running_instance(data_dir):
     running = None
     if NSRunningApplication is not None and holder:
         running = NSRunningApplication.runningApplicationWithProcessIdentifier_(holder)
+    if running is not None and is_older(their_version, version):
+        running.terminate()
+        deadline = time.monotonic() + QUIT_WAIT_SECONDS
+        while time.monotonic() < deadline:
+            lock = acquire_instance_lock(data_dir, version)
+            if lock is not None:
+                return lock
+            time.sleep(0.25)
     if running is not None and running.bundleURL() is not None:
         subprocess.run(["/usr/bin/open", "-a", running.bundleURL().path()], check=False)
     print("RespectASO is already running.", file=sys.stderr)
@@ -299,21 +348,129 @@ def start_app(window):
     window.load_url(f"http://127.0.0.1:{port}")
 
 
+class Api:
+    """Exposed to JavaScript as window.pywebview.api for the app's one window.
+    Names starting with _ stay hidden from the page."""
+
+    def __init__(self):
+        self._window = None
+
+    def _attach(self, window):
+        self._window = window
+
+    def save_file(self, filename, content):
+        """Show a native Save dialog and write content to the chosen path."""
+        import webview
+
+        result = self._window.create_file_dialog(  # type: ignore[union-attr]
+            webview.FileDialog.SAVE,
+            directory=str(Path.home() / "Downloads"),
+            save_filename=filename,
+        )
+        if result:
+            save_path = result if isinstance(result, str) else result[0]
+            Path(save_path).write_text(content, encoding="utf-8")
+            return save_path
+        return None
+
+    def open_external(self, url):
+        """Open a URL (http(s)://, mailto:, etc.) in the default system handler.
+
+        Pywebview's WebKit view blocks mailto: and may swallow target=_blank
+        links. This delegates to Python's webbrowser module, which on macOS
+        uses LaunchServices to route the URL to the right app (browser,
+        Mail.app, etc.).
+        """
+        import webbrowser
+
+        if not isinstance(url, str) or not url:
+            return False
+        try:
+            webbrowser.open(url)
+            return True
+        except Exception:  # noqa: BLE001 (the page gets False and shows its own message)
+            return False
+
+    def show_log(self):
+        """The failed start page's Show log file button."""
+        return show_log_in_finder()
+
+    def copy_to_clipboard(self, text):
+        """Copy text to the system clipboard.
+
+        Pywebview's WebKit view blocks both the modern Clipboard API and the
+        legacy document.execCommand('copy') on http://localhost (non-secure
+        context), so JS-side copy fails silently. This native bridge uses
+        macOS NSPasteboard via AppKit, which always works.
+        """
+        if not isinstance(text, str):
+            return False
+        try:
+            from AppKit import (  # type: ignore[import-not-found]
+                NSPasteboard,
+                NSPasteboardTypeString,
+            )
+
+            pb = NSPasteboard.generalPasteboard()
+            pb.clearContents()
+            pb.setString_forType_(text, NSPasteboardTypeString)
+            return True
+        except Exception:  # noqa: BLE001 (the page gets False and shows its own message)
+            return False
+
+
+    # ---- the native toolbar and menu bar (desktop/native_chrome.py) ----
+
+    def chrome_page(self, data, origin):
+        """A page loaded: what the toolbar, the menu bar and the title show."""
+        chrome = _native_chrome()
+        if chrome is not None:
+            chrome.page(data, origin)
+        return True
+
+    def chrome_badge(self, count):
+        """The To do count, for the Dock badge."""
+        chrome = _native_chrome()
+        if chrome is not None:
+            chrome.badge(count)
+        return True
+
+    def chrome_activity(self, state):
+        """What the Activity pill shows, for the toolbar's Activity button."""
+        chrome = _native_chrome()
+        if chrome is not None:
+            chrome.activity(state)
+        return True
+
+
+def _native_chrome():
+    """The Mac app's toolbar, or None before it is installed or outside the Mac app."""
+    try:
+        from desktop import mac_integration
+    except ImportError:
+        return None
+    app = mac_integration._app()
+    return getattr(app, "chrome", None) if app is not None else None
+
+
 def main():
     base_dir = get_base_dir()
     data_dir = get_data_dir()
 
+    # Ensure the project root is on sys.path so Django and the lock code
+    # (aso/desktop_bridge.py) can find their modules
+    sys.path.insert(0, str(base_dir))
+
     # Before anything touches the database: a second copy hands over to the
-    # running one and stops.
-    lock = acquire_instance_lock(data_dir)
+    # running one and stops, or replaces it when the running one is older.
+    version = app_version(base_dir)
+    lock = acquire_instance_lock(data_dir, version)
     if lock is None:
-        hand_over_to_running_instance(data_dir)
+        lock = hand_over_to_running_instance(data_dir, version)
     _held["instance_lock"] = lock
 
     configure_environment(data_dir)
 
-    # Ensure the project root is on sys.path so Django can find modules
-    sys.path.insert(0, str(base_dir))
 
     # Generate / load SECRET_KEY before Django setup
     secret_key = ensure_secret_key(data_dir)
@@ -349,67 +506,6 @@ def main():
     # Open native WebKit window
     import webview
 
-    class Api:
-        """Exposed to JavaScript as window.pywebview.api."""
-
-        def save_file(self, filename, content):
-            """Show a native Save dialog and write content to the chosen path."""
-            result = window.create_file_dialog(  # type: ignore[union-attr]
-                webview.FileDialog.SAVE,
-                directory=str(Path.home() / "Downloads"),
-                save_filename=filename,
-            )
-            if result:
-                save_path = result if isinstance(result, str) else result[0]
-                Path(save_path).write_text(content, encoding="utf-8")
-                return save_path
-            return None
-
-        def open_external(self, url):
-            """Open a URL (http(s)://, mailto:, etc.) in the default system handler.
-
-            Pywebview's WebKit view blocks mailto: and may swallow target=_blank
-            links. This delegates to Python's webbrowser module, which on macOS
-            uses LaunchServices to route the URL to the right app (browser,
-            Mail.app, etc.).
-            """
-            import webbrowser
-
-            if not isinstance(url, str) or not url:
-                return False
-            try:
-                webbrowser.open(url)
-                return True
-            except Exception:  # noqa: BLE001 (the page gets False and shows its own message)
-                return False
-
-        def show_log(self):
-            """The failed start page's Show log file button."""
-            return show_log_in_finder()
-
-        def copy_to_clipboard(self, text):
-            """Copy text to the system clipboard.
-
-            Pywebview's WebKit view blocks both the modern Clipboard API and the
-            legacy document.execCommand('copy') on http://localhost (non-secure
-            context), so JS-side copy fails silently. This native bridge uses
-            macOS NSPasteboard via AppKit, which always works.
-            """
-            if not isinstance(text, str):
-                return False
-            try:
-                from AppKit import (  # type: ignore[import-not-found]
-                    NSPasteboard,
-                    NSPasteboardTypeString,
-                )
-
-                pb = NSPasteboard.generalPasteboard()
-                pb.clearContents()
-                pb.setString_forType_(text, NSPasteboardTypeString)
-                return True
-            except Exception:  # noqa: BLE001 (the page gets False and shows its own message)
-                return False
-
     api = Api()
     window = webview.create_window(
         "RespectASO",
@@ -426,6 +522,7 @@ def main():
         background_color=STARTUP_BACKGROUND,
         js_api=api,
     )
+    api._attach(window)
 
     # Close to the menu bar, the menu bar menu, opening at login, catching up
     # after sleep, and notifications. Imported here and not at the top: the

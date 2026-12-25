@@ -1,0 +1,44 @@
+{% extends "aso/base.html" %}
+{% load aso_tags %}
+{% comment %}
+Rival Tracker on Google Play with sample data (aso/play_preview.py rivals_context), in the free
+edition and in the Mac app before Google Play is connected: what
+changed on rivals' Google Play pages, how they stand today and the rivals Google Play suggests,
+with invented sleep apps.
+{% endcomment %}
+{% block title %}Rival Tracker · RespectASO{% endblock %}
+{% block content %}
+<div class="w-full" data-rivals-store="google_play">
+    {% include "aso/partials/back_link.html" %}
+    <div class="mb-4 flex items-start justify-between gap-4">
+        <div class="min-w-0">
+            <h1 class="page-title mb-1">Rival Tracker</h1>
+            <p class="page-lead">Follow your rivals on Google Play: installs, rating and every change to their page.</p>
+        </div>
+        <div class="page-controls">{% include "aso/partials/store_choice.html" with choices=preview.choices switch_id="rivals-store-switch" %}</div>
+    </div>
+    {% include "aso/partials/preview_hero.html" with cta=preview.cta %}
+    <div class="space-y-4 select-none" aria-hidden="true" id="play-rivals-preview">
+        <section class="card-explainer p-6">
+            <div class="mb-3 flex items-start justify-between gap-4">
+                <h2 class="card-title">Since yesterday</h2>
+                <span class="inline-flex shrink-0 items-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-xs font-medium text-amber-200"><span class="h-1.5 w-1.5 rounded-full bg-amber-400"></span>Sample</span>
+            </div>
+            <ul class="space-y-2 text-sm text-slate-200">{% for c in preview.changes %}<li>{{ c.text }}</li>{% endfor %}</ul>
+        </section>
+        <section class="card-explainer p-6">
+            <h2 class="card-title">Rivals today</h2>
+            <p class="card-lead mb-3">From each app's Google Play page.</p>
+            <table class="w-full text-sm pointer-events-none">
+                <thead><tr class="border-b border-white/10 text-left text-xs text-slate-400"><th class="py-2 align-top font-medium">App</th><th class="py-2 text-right align-top font-medium">Installs{% period "google_play" %}</th><th class="py-2 text-right align-top font-medium">Avg. Rating{% period "google_play_rating" %}</th><th class="py-2 text-right align-top font-medium"># Ratings{% period "google_play" %}</th><th class="py-2 pl-6 align-top font-medium">Latest change</th></tr></thead>
+                <tbody>{% for r in preview.rows %}<tr class="border-b border-white/5"><td class="py-2.5 {% if r.own %}font-medium text-white{% else %}text-slate-100{% endif %}">{{ r.name }}{% if r.own %} <span class="text-xs text-slate-400">(your app)</span>{% endif %}</td><td class="py-2.5 text-right text-slate-100">{{ r.installs }}</td><td class="py-2.5 text-right text-slate-100">{{ r.rating }}</td><td class="py-2.5 text-right text-slate-100">{{ r.ratings }}</td><td class="py-2.5 pl-6 text-slate-300">{{ r.latest|default:"—" }}</td></tr>{% endfor %}</tbody>
+            </table>
+        </section>
+        <section class="card-explainer p-6">
+            <h2 class="card-title">Rivals you can add with one click</h2>
+            <p class="card-lead mb-3">Your App Store rivals found on Google Play, and apps Google Play shows as similar to yours.</p>
+            <ul class="flex flex-wrap gap-3">{% for name, installs in preview.suggestions %}<li class="flex items-center gap-3 rounded-lg border border-white/10 bg-slate-950/40 px-3 py-2 text-sm"><span class="text-slate-100">{{ name }}</span><span class="text-xs text-slate-400">{{ installs }} installs, {% period_word "google_play" %}</span><span class="btn-secondary {% if preview.locked %}pro-lock {% endif %}inline-flex py-1 text-xs opacity-80 pointer-events-none">Add</span></li>{% endfor %}</ul>
+        </section>
+    </div>
+</div>
+{% endblock %}

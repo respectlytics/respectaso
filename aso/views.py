@@ -2,14 +2,13 @@ import csv
 import json
 import logging
 
-from django.http import HttpResponse, JsonResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods, require_POST
 
 from . import (
-    app_profiles,
     countries,
     history_filters,
     history_revision,
@@ -22,6 +21,7 @@ from . import (
     ui_memory,
     update_check,
 )
+from .csv_safe import safe_row
 from .dashboard_summary import compute_app_summary
 from .forms import AppForm, KeywordSearchForm
 from .history_filters import (
@@ -96,7 +96,13 @@ def whats_new_view(request):
     # The notes are the release history, written once and never rewritten;
     # the page still reads without a dash between words (aso/copy_rules.py).
     releases = walk_prose(RELEASES, no_dash_in_markup, keep=("version", "date", "kind", "notice"))
-    return render(request, "aso/whats_new.html", {"releases": releases})
+    # A newer version that can be downloaded leads the page with its notes, from the update
+    # answer the bar already stored (aso/update_check.py); opening the page calls nothing.
+    offer = update_check.stored_update()
+    available = None
+    if offer.get("update_available") and offer.get("release_notes"):
+        available = {"version": offer["latest"], "notes": offer["release_notes"]}
+    return render(request, "aso/whats_new.html", {"releases": releases, "available": available})
 
 
 @require_POST
@@ -143,12 +149,19 @@ def notice_dismiss_view(request):
 
 def setup_view(request):
     """Setup guide — custom domain, Docker config, and getting started."""
-    return render(request, "aso/setup.html")
+    from aso.links import DOWNLOAD_PAGE_URL
+
+    return render(request, "aso/setup.html", {"download_page_url": DOWNLOAD_PAGE_URL})
 
 
 def apple_ads_setup_view(request):
     """Step-by-step guide for connecting an Apple Ads account."""
     return render(request, "aso/apple_ads_setup.html")
+
+
+# Callables of one app that answer the address of another page showing its keywords, or
+# nothing; the Pro build registers one in its ready().
+keywords_elsewhere: list = []
 
 
 def dashboard_view(request):
@@ -180,6 +193,13 @@ def dashboard_view(request):
 
     # --- History table (latest result per keyword+country) ---
     app_id = request.GET.get("app")
+    # An app whose keywords the Pro build shows on a page of its own goes there.
+    chosen = App.objects.filter(pk=app_id).first() if app_id and str(app_id).isdigit() else None
+    # The store switch's App Store side (store=app_store) stays here for every app.
+    for hook in keywords_elsewhere if chosen and request.GET.get("store") != "app_store" else ():
+        elsewhere = hook(chosen)
+        if elsewhere:
+            return redirect(elsewhere)
     country_filter = request.GET.get("country", "")
     sort_by = request.GET.get("sort", "date")
     sort_dir = request.GET.get("dir", "desc")
@@ -853,8 +873,10 @@ def _finished_run(spec):
     row = feature.model.objects.filter(pk=int(raw_id), **feature.filter_kwargs).first()
     if row is None or row.status not in ("completed", "failed", "cancelled"):
         return None
-    url = feature.open_url if feature.key == "keyword_search" else f"{feature.open_url}?run={row.pk}"
     described = feature.describe(row)
+    # A run with a page of its own (described["url"]) opens it; the rest open their feature.
+    url = described.get("url") or (feature.open_url if feature.key == "keyword_search"
+                                   else f"{feature.open_url}?run={row.pk}")
     return {"feature": feature.key, "feature_label": _kind_label(feature, described), "id": row.pk,
             "status": row.status, "label": described["label"], "url": url}
 
@@ -1058,6 +1080,14 @@ def apps_view(request):
         message = _refresh_problem(refresh_status, request.GET)
         message_type = "error"
 
+    if message is None:
+        # What another page's action on an app said (aso_pro/apps_link.py: Link, Unlink).
+        from django.contrib import messages as flashed
+
+        for said in flashed.get_messages(request):
+            if "apps" in said.tags:
+                message, message_type = said.message, ("error" if "error" in said.tags else "success")
+
     from . import apps_home, setup_checklist, ui_memory
 
     days = ui_memory.apps_period(request)
@@ -1131,11 +1161,6 @@ def app_delete_view(request, app_id):
     return redirect("aso:apps")
 
 
-# How many of an app's storefronts a refresh asks in turn while Apple has
-# no listing there: a person waits on the answer.
-REFRESH_STOREFRONTS = 3
-
-
 def _refresh_problem(status, query) -> str:
     """The one sentence a refresh that found nothing shows, naming the app:
     Apple has no listing for it where it is known ("missing"), or Apple did
@@ -1162,39 +1187,22 @@ def app_refresh_view(request, app_id):
     truth every screen reads from), so the refresh propagates everywhere the
     title is shown. Manual apps (no track_id) can't be refreshed.
 
-    It looks in the storefronts the app is known in (app_profiles.
-    known_storefronts: its link's, then those its profile was read in), up
-    to REFRESH_STOREFRONTS of them in turn while Apple has no listing. Until
+    The reading is aso/add_app.py refresh_listing, which the MCP tool
+    refresh_app shares: it looks in the storefronts the app is known in. Until
     2.28.1 it looked only in the United States and said "Couldn't reach the
     App Store" for an app Apple lists only elsewhere. Apple having no
     listing and Apple not answering are told apart (_refresh_problem).
     """
+    from . import add_app
+
     app = get_object_or_404(App, id=app_id)
-    if not app.track_id:
+    status, asked = add_app.refresh_listing(app)
+    if status == "manual":
         return redirect("aso:apps")
-
-    itunes = ITunesSearchService()
-    asked = []
-    fresh = None
-    for country in app_profiles.known_storefronts(app)[:REFRESH_STOREFRONTS]:
-        asked.append(country)
-        # A person waits on the page: one call each, no retries (lookup_by_id).
-        try:
-            fresh = itunes.lookup_by_id(app.track_id, country=country, retry=False)
-        except ITunesAPIError:
-            return redirect(f"{reverse('aso:apps')}?refresh=unanswered&app={app.pk}")
-        if fresh:
-            break
-    if not fresh:
+    if status == "unanswered":
+        return redirect(f"{reverse('aso:apps')}?refresh=unanswered&app={app.pk}")
+    if status == "missing":
         return redirect(f"{reverse('aso:apps')}?refresh=missing&app={app.pk}&in={','.join(asked)}")
-
-    old_name = app.name
-    app.name = fresh.get("trackName") or app.name
-    app.icon_url = fresh.get("artworkUrl100") or app.icon_url
-    app.seller_name = fresh.get("sellerName") or app.seller_name
-    app.save(update_fields=["name", "icon_url", "seller_name"])
-
-    status = "renamed" if app.name != old_name else "current"
     return redirect(f"{reverse('aso:apps')}?refresh={status}")
 
 
@@ -1518,7 +1526,7 @@ def export_history_csv_view(request):
         "Competitor Genre", "Competitor Price",
         "Competitor App Store URL",
     ]
-    writer.writerow(base_columns + app_columns if apps_limit else base_columns)
+    writer.writerow(safe_row(base_columns + app_columns if apps_limit else base_columns))
 
     export_results = list(results_qs)
     _attach_apple_trends(export_results)
@@ -1578,14 +1586,14 @@ def export_history_csv_view(request):
         ]
 
         if not apps_limit:
-            writer.writerow(base_row)
+            writer.writerow(safe_row(base_row))
         else:
             competitors = (r.competitors_data or [])[:apps_limit]
             if not competitors:
-                writer.writerow(base_row + [""] * len(app_columns))
+                writer.writerow(safe_row(base_row + [""] * len(app_columns)))
             else:
                 for idx, comp in enumerate(competitors, 1):
-                    writer.writerow(base_row + [
+                    writer.writerow(safe_row(base_row + [
                         idx,
                         comp.get("trackName", ""),
                         comp.get("sellerName", ""),
@@ -1594,11 +1602,11 @@ def export_history_csv_view(request):
                         comp.get("primaryGenreName", ""),
                         comp.get("formattedPrice", ""),
                         comp.get("trackViewUrl", ""),
-                    ])
+                    ]))
 
     # Respectlytics attribution row
-    writer.writerow([])
-    writer.writerow([f"Privacy-first mobile analytics: {RESPECTLYTICS_URL}"])
+    writer.writerow(safe_row([]))
+    writer.writerow(safe_row([f"Privacy-first mobile analytics: {RESPECTLYTICS_URL}"]))
 
     return response
 
@@ -1648,6 +1656,41 @@ def version_check_view(request):
     return JsonResponse(update_check.check_for_update(force=request.method == "POST"))
 
 
+@require_http_methods(["POST"])
+def restart_to_update_view(request):
+    """The bar's Restart: start the newer RespectASO installed over this
+    running one, which takes its place (aso/desktop_bridge.py)."""
+    from django.conf import settings
+
+    from . import desktop_bridge
+
+    started = bool(desktop_bridge.newer_installed(settings.VERSION)) and desktop_bridge.open_installed()
+    return JsonResponse({"started": started})
+
+
+def update_download_view(request):
+    """The bar's Download Update in the Mac app: a POST starts fetching the offered .dmg into
+    Downloads, a GET reports how far it is (aso/update_download.py). Outside the Mac app there
+    is nothing to download into, so it answers 404."""
+    from . import desktop_bridge, update_download
+
+    if not desktop_bridge.is_desktop_app():
+        raise Http404
+    if request.method == "POST":
+        return JsonResponse(update_download.start())
+    return JsonResponse(update_download.status())
+
+
+@require_http_methods(["POST"])
+def update_download_open_view(request):
+    """The bar's Open installer: show the downloaded disk image in Finder again."""
+    from . import desktop_bridge, update_download
+
+    if not desktop_bridge.is_desktop_app():
+        raise Http404
+    return JsonResponse({"opened": update_download.open_installer()})
+
+
 def auto_refresh_status_view(request):
     """The ranking refresh's progress, and the change count the Dashboard
     compares with the one its sections were drawn from."""
@@ -1676,8 +1719,13 @@ def keyword_trend_view(request, keyword_id):
     Returns JSON with date-series data for charting.
     """
     keyword_obj = get_object_or_404(Keyword, id=keyword_id)
-    country = request.GET.get("country")
+    return JsonResponse(keyword_trend(keyword_obj, request.GET.get("country")))
 
+
+def keyword_trend(keyword_obj, country=None) -> dict:
+    """A keyword's history, every read in every country or in ``country``,
+    oldest first, in the reader's own days (aso/local_day.py): the chart of
+    the Dashboard and the MCP tool get_keyword_trend."""
     qs = SearchResult.objects.filter(keyword=keyword_obj).order_by("searched_at")
     if country:
         qs = qs.filter(country=country)
@@ -1701,13 +1749,13 @@ def keyword_trend_view(request, keyword_id):
             "country": r.country,
         })
 
-    return JsonResponse({
+    return {
         "keyword": keyword_obj.keyword,
         "keyword_id": keyword_obj.pk,
         "app_name": keyword_obj.app.name if keyword_obj.app else None,
         "popularity_source": get_popularity_source() or "internal",
         "data_points": data_points,
-    })
+    }
 
 
 def pro_promo_researcher_view(request):
@@ -1728,10 +1776,37 @@ def pro_promo_top_terms_view(request):
     )
 
 
+def pro_promo_google_play_view(request):
+    """Free edition: Discover's Google Play tab shows what the Pro page tells, with sample
+    rivals (aso/play_market_preview.py)."""
+    from .play_market_preview import STATE_FREE, preview_context
+
+    return render(request, "aso/play_market_preview.html", preview_context(STATE_FREE))
+
+
+def pro_promo_play_settings_view(request):
+    """Free edition: Settings → Google Play, what connecting gives (aso/play_preview.py)."""
+    from . import play_preview
+
+    return render(request, "aso/settings_play_preview.html", play_preview.settings_context())
+
+
+def pro_promo_play_searches_view(request):
+    """Free edition: Keywords on Google Play, the searches that bring people to an app's
+    Google Play page, with sample data (aso/play_preview.py)."""
+    from . import play_preview
+
+    return render(request, "aso/play_keywords_preview.html", play_preview.keywords_context())
+
+
 def pro_promo_rival_tracker_view(request):
     """Free edition: the Rival Tracker tab shows what the Pro page looks
     like, with sample data and the app names and keywords locked
     (aso/rival_tracker_preview.py)."""
+    if request.GET.get("store") == "google_play":
+        from . import play_preview
+
+        return render(request, "aso/play_rivals_preview.html", play_preview.rivals_context())
     from .rival_tracker_preview import STATE_FREE, preview_context
 
     return render(
@@ -1742,8 +1817,16 @@ def pro_promo_rival_tracker_view(request):
 def pro_promo_store_view(request):
     """Free edition: the Store section shows what each Pro tab does, one tab
     at a time (?tab=), with sample data and the keywords locked (aso/store_preview.py)."""
-    from .store_preview import STATE_FREE, TAB_WORDS, preview_context
+    from .store_preview import STATE_FREE, TAB_WORDS, free_tabs, preview_context
 
+    if request.GET.get("store") == "google_play":
+        from . import play_preview
+
+        context = play_preview.store_context(request.GET.get("tab", ""))
+        # The one Store bar of both editions (aso.store_preview.free_tabs), on Google Play.
+        tab = context["preview"]["tab"]
+        context["preview"]["tabs"] = free_tabs({"found": "autopilot"}.get(tab, tab), store="google_play")
+        return render(request, "aso/play_store_preview.html", context)
     tab = request.GET.get("tab") if request.GET.get("tab") in TAB_WORDS else "autopilot"
     return render(request, "aso/store_preview.html", preview_context(STATE_FREE, tab=tab, free=True))
 
@@ -1764,3 +1847,15 @@ def pro_promo_simulator_view(request):
 
     return render(request, "aso/ai_tool_preview.html", {
         **context("simulator", STATE_FREE), "preview_store_tabs": store_preview.free_tabs("simulator")})
+
+
+def section_view(request, key):
+    """The top bar's Keywords, Store and Rivals: the page of that section shown last, for the
+    app picked last (aso/sections.py)."""
+    from django.http import Http404
+
+    from . import sections
+
+    if key not in sections.PAGES:
+        raise Http404
+    return redirect(sections.target(request, key))

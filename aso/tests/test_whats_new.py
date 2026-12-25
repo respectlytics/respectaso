@@ -111,6 +111,30 @@ class UpdateNoticeTest(TestCase):
         # State recorded so a later patch update stays silent too.
         self.assertEqual(release_notes.get_last_seen_version(), settings.VERSION)
 
+    def test_a_new_install_stays_new_whatever_the_first_launch_writes(self):
+        """The Mac app writes settings.json on its first launch, before any page (owner,
+        2026-12-18: every new copy said "RespectASO was updated"). No recorded version is a new
+        install, whatever else is in the folder."""
+        self._existing_install()
+        self.assertFalse(release_notes.should_show_notice())
+        self.assertEqual(release_notes.get_last_seen_version(), settings.VERSION)
+
+    def test_an_older_version_started_over_a_newer_one_says_nothing(self):
+        self._existing_install()
+        release_notes.mark_seen("99.0.0")
+        self.assertFalse(release_notes.should_show_notice())
+        self.assertEqual(release_notes.get_last_seen_version(), settings.VERSION)
+
+    def test_an_unreadable_recorded_version_says_nothing(self):
+        release_notes.mark_seen("not a version")
+        self.assertFalse(release_notes.should_show_notice())
+
+    def test_a_version_written_shorter_is_the_same_version(self):
+        maj, minor, _ = (int(x) for x in settings.VERSION.split("."))
+        with override_settings(VERSION=f"{maj}.{minor}.0"):
+            release_notes.mark_seen(f"{maj}.{minor}")
+            self.assertFalse(release_notes.should_show_notice())
+
     def test_minor_update_shows_notice_until_seen(self):
         self._existing_install()
         release_notes.mark_seen("1.0.0")
@@ -130,11 +154,11 @@ class UpdateNoticeTest(TestCase):
                 release_notes.get_last_seen_version(), settings.VERSION
             )
 
-    def test_pre_feature_upgrade_shows_notice(self):
-        """Existing install with no state file (upgraded from before this
-        feature existed) gets the notice."""
+    def test_no_recorded_version_is_a_new_install(self):
+        """Every copy since 2.22 records the version it showed, so no record means a new install,
+        even beside a settings.json: it gets no notice."""
         self._existing_install()
-        self.assertTrue(release_notes.should_show_notice())
+        self.assertFalse(release_notes.should_show_notice())
 
     def test_notice_renders_in_base_template(self):
         self._existing_install()

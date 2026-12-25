@@ -921,7 +921,69 @@
     // Expose under a namespace AND as bare globals so existing inline template
     // code that calls e.g. formatSourceBadge() / fmt() / escapeHtml() keeps working
     // without any rename.
+    // ---- A run shown on an AI tab is a step of its own (owner, 2026-12-18) -------
+    // Opening a run (from Recent, a link or a finished run) puts ?run=<id> in the address, and
+    // "Back to <tab>" (aso_pro/_run_back.html) takes the place of the page's own Back link at the
+    // top. Runs opened one after another share ONE history step above the form, so Back to <tab>,
+    // a swipe or Command-[ always lands on the tab's form, never on the run seen before. Only a
+    // run shown here is tracked, so a hash change inside a result never opens it twice.
+    var shownRun = null;
+
+    function showBackRow(run) {
+        var row = document.querySelector('[data-run-back-row]');
+        if (row) row.classList.toggle('hidden', !run);
+        var page = document.querySelector('[data-back-link]');
+        if (page && page.parentElement) page.parentElement.classList.toggle('hidden', run);
+    }
+
+    function showRunStep(id) {
+        shownRun = String(id);
+        showBackRow(true);
+        var url = new URL(window.location.href);
+        var state = window.history.state;
+        var here = url.searchParams.get('run');
+        url.searchParams.set('run', shownRun);
+        var address = url.pathname + url.search + url.hash;
+        if (state && state.asoRun) {
+            // Already on a run: this one takes its step, so Back still leads to the form.
+            if (here !== shownRun) window.history.replaceState({asoRun: shownRun, pushed: !!state.pushed}, '', address);
+        } else if (here) {
+            // Opened from a link to the run: no form step below it here, Back to <tab> shows the form.
+            window.history.replaceState({asoRun: shownRun, pushed: false}, '', address);
+        } else {
+            window.history.pushState({asoRun: shownRun, pushed: true}, '', address);
+        }
+    }
+
+    function leaveRunStep() {
+        shownRun = null;
+        showBackRow(false);
+        var url = new URL(window.location.href);
+        if (!url.searchParams.has('run') && !url.hash) return;
+        url.searchParams.delete('run');
+        window.history.replaceState(null, '', url.pathname + url.search);
+    }
+
+    // Back to <tab>: back through history when this page opened the run above its form, else the form.
+    function backFromRun(reset) {
+        var state = window.history.state;
+        if (state && state.asoRun && state.pushed) { window.history.back(); return; }
+        reset();
+    }
+
+    function onRunStep(open, reset) {
+        window.addEventListener('popstate', function () {
+            var id = new URLSearchParams(window.location.search).get('run');
+            if (id && id !== shownRun) { open(parseInt(id, 10)); return; }
+            if (!id && shownRun) reset();
+        });
+    }
+
     window.AsoTabs = {
+        showRunStep: showRunStep,
+        leaveRunStep: leaveRunStep,
+        backFromRun: backFromRun,
+        onRunStep: onRunStep,
         SOURCE_LABELS: DEFAULT_LABELS,
         SOURCE_COLORS: DEFAULT_COLORS,
         SOURCE_TOOLTIPS: DEFAULT_TOOLTIPS,

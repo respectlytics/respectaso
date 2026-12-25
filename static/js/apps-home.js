@@ -22,6 +22,9 @@
         open.forEach(function (id) { var el = document.getElementById(id); if (el) el.open = true; });
     }
     function refresh() {
+        // An open dialog of the page (Link…) is never swapped away under the reader; the
+        // next state check, once it is closed, brings the page up to date.
+        if (document.querySelector('#apps-home dialog[open]')) return;
         InPlace.load(window.location.href, { background: true, history: 'none', swap: swap });
     }
     // 7 days or 30 days: the numbers and the To do lines of every row come from the same answer,

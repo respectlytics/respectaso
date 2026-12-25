@@ -1,0 +1,22 @@
+{% extends "aso/base.html" %}
+{% comment %}
+The free edition's Settings → Google Play (aso/play_preview.py settings_context): what connecting
+gives, and that Google Play runs in the RespectASO Mac app with Pro.
+{% endcomment %}
+{% block title %}Google Play · RespectASO{% endblock %}
+
+{% block content %}
+<div id="play-settings" data-state="free">
+
+    {% include "aso/partials/settings_tabs.html" %}
+
+    <div class="mb-4">
+        <h1 class="page-title mb-1">Google Play</h1>
+        <p class="page-lead">Your Google Play apps beside the App Store: numbers, store page and reviews.</p>
+    </div>
+
+    {% include "aso/partials/preview_hero.html" with cta=preview.cta %}
+
+    {% include "aso/partials/play_why.html" %}
+</div>
+{% endblock %}

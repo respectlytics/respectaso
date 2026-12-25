@@ -5,18 +5,20 @@ Mirrors the live page card for card, with invented apps and keywords, and
 every app name and keyword locked. Nothing in it is live: no buttons, forms
 or handlers; the only link is the call to action on the card over the table.
 Column headers come from the shared partials/rival_keywords_head.html.
-Expects `preview` from preview_context().
-{% endcomment %}
+Expects `preview` from preview_context(). The Pro page of an app not followed yet passes
+``own_action`` (aso_pro/rival_tracker/not_set_up.html): its one action sits above the sample,
+so the table carries no offer to buy.
+{% endcomment %}{% load aso_tags %}
 <div class="flex items-center justify-between gap-3 mb-3">
     <span class="inline-flex items-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-xs font-medium text-amber-200">
         <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
-        Preview with sample data · app names and keywords locked
+        {% if own_action %}Sample data{% else %}Preview with sample data · app names and keywords locked{% endif %}
     </span>
-    <span class="text-xs text-slate-400">The live page looks like this, with the apps and keywords you choose.</span>
+    <span class="text-xs text-slate-400">{% if own_action %}{{ sample_line|default:"Your page looks like this once you choose rivals." }}{% else %}The live page looks like this, with the apps and keywords you choose.{% endif %}</span>
 </div>
 
-<div class="space-y-4 select-none" aria-hidden="true">
-    <section class="card p-4">
+<div class="space-y-4 select-none{% if own_action %} preview-open{% endif %}" aria-hidden="true">
+    <section class="card-explainer p-4">
         <h2 class="card-title">Since yesterday</h2>
         <p class="text-sm text-slate-400 mt-0.5">Top 10 moves, the tracked app falling 5 places or more, rival updates and jumps in ratings.</p>
         <ul class="mt-4 space-y-2 pointer-events-none">
@@ -26,7 +28,7 @@ Expects `preview` from preview_context().
         </ul>
     </section>
 
-    <section class="card relative">
+    <section class="card-explainer relative">
         <div class="p-4 pb-3">
             <h2 class="card-title">Keywords</h2>
             <p class="text-sm text-slate-400 mt-0.5">Where each app ranks today on the followed keywords, and how it moved since the day before.</p>
@@ -53,21 +55,23 @@ Expects `preview` from preview_context().
                 </tbody>
             </table>
         </div>
-        <div class="absolute inset-x-0 bottom-0 h-48 rounded-b-xl bg-gradient-to-t from-[#1e293b] via-[#1e293b]/90 to-transparent pointer-events-none"></div>
+        <div class="absolute inset-x-0 bottom-0 h-48 rounded-b-xl bg-gradient-to-t from-[#2a2723] via-[#2a2723]/90 to-transparent pointer-events-none"></div>
+        {% if not own_action %}
         <div class="absolute inset-x-0 bottom-6 flex justify-center px-4">
             <div class="flex flex-wrap items-center gap-4 rounded-xl border border-white/10 bg-slate-900 px-4 py-3 shadow-xl">
                 <p class="text-sm font-medium text-white">{{ preview.cta.table_line }}</p>
                 {% include "aso/partials/preview_buttons.html" with cta=preview.cta %}
             </div>
         </div>
+        {% endif %}
     </section>
 
-    <section class="card p-4">
+    <section class="card-explainer p-4">
         <h2 class="card-title">Ratings</h2>
         <p class="text-sm text-slate-400 mt-0.5">Each app's ratings. New this week hints at which app is gaining users.</p>
         <table class="w-full mt-4 pointer-events-none">
             <thead><tr class="text-left text-xs font-medium text-slate-400 border-b border-white/5">
-                <th class="py-2 pr-3">App</th><th class="py-2 px-3 text-right">Ratings</th><th class="py-2 px-3 text-right">New this week</th><th class="py-2 pl-3 text-right">Average</th>
+                <th class="py-2 pr-3 align-top">App</th><th class="py-2 px-3 text-right align-top"># Ratings{% period "app_store" %}</th><th class="py-2 px-3 text-right align-top">New this week</th><th class="py-2 pl-3 text-right align-top">Avg. Rating{% period "app_store" %}</th>
             </tr></thead>
             <tbody>
                 {% for r in preview.ratings %}
@@ -82,7 +86,7 @@ Expects `preview` from preview_context().
         </table>
     </section>
 
-    <section class="card p-4">
+    <section class="card-explainer p-4">
         <h2 class="card-title">What their users complain about</h2>
         <p class="text-sm text-slate-400 mt-0.5">Each week, the rivals' 1 to 3 star reviews summed up: complaints an app could answer.</p>
         <ul class="mt-4 space-y-3 pointer-events-none">

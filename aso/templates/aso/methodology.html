@@ -756,7 +756,7 @@
     </div>
 
     <!-- The same way back at the end of a long page -->
-    <div class="mb-5 text-center">{% include "aso/partials/back_link.html" with back_class="" %}</div>
+    {% include "aso/partials/back_link.html" with at_end=True %}
 
 </div>
 {% endblock %}

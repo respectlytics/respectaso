@@ -25,6 +25,12 @@ DEFAULT_PERIOD = 7
 number_sources: list = []
 # Callables () run when a person opens the page (not on its own refresh).
 open_hooks: list = []
+# Callables () -> [{"title", "line"}]: something the page's numbers wait for, said with the one
+# waiting notice (aso/partials/notice_waiting.html), such as Google Play's reports.
+notice_sources: list = []
+# Callables (apps) -> {"apps": {app_id: link}, "dialog": template}: which stores each app is on and
+# how its two store versions are linked or unlinked (aso_pro/apps_link.py).
+link_sources: list = []
 
 
 def rows(days: int, request=None) -> dict:
@@ -49,6 +55,7 @@ def rows(days: int, request=None) -> dict:
 
     licensed = has_pro_license()      # a row's numbers and lines are part of Pro (D12)
     lines = todo.by_app(days)         # empty without a license; the lines speak of these days
+    links, dialog = _links(apps)
     built = []
     for app in apps:
         open_lines = lines.get(app.pk, [])
@@ -58,11 +65,27 @@ def rows(days: int, request=None) -> dict:
             "brief": shape,           # None: the row is today's (the keyword count)
             "keywords": (shape["keywords"] if shape else 0) or app.keywords.count(),
             "store": numbers.get(app.pk) if licensed else None,   # None without App Store Connect numbers
+            "link": links.get(app.pk),
             "lines": open_lines[:todo.MAX_SHOWN],
             "more": open_lines[todo.MAX_SHOWN:],
         })
     built.sort(key=_order)
-    return {"rows": built, "totals": totals if licensed else None, "currency": currency, "days": days}
+    return {"rows": built, "totals": totals if licensed else None, "currency": currency, "days": days,
+            "link_dialog": dialog}
+
+
+def _links(apps) -> tuple[dict, str]:
+    links: dict = {}
+    dialog = ""
+    for source in link_sources:
+        try:
+            found = source(apps)
+        except Exception:  # the home page must open even when one source fails
+            logger.exception("The Apps page could not read which stores an app is on")
+            continue
+        links.update(found.get("apps") or {})
+        dialog = found.get("dialog") or dialog
+    return links, dialog
 
 
 def page(request, days: int) -> dict:
@@ -71,7 +94,17 @@ def page(request, days: int) -> dict:
     return {**built,
             "periods": [{"days": d, "label": f"{d} days", "active": d == days} for d in PERIODS],
             "show_period": any(row["store"] and row["store"].get("ready") for row in built["rows"]),
-            "stamp": todo.state(days)["stamp"]}
+            "stamp": todo.state(days)["stamp"], "notices": _notices()}
+
+
+def _notices() -> list[dict]:
+    found = []
+    for source in notice_sources:
+        try:
+            found += source()
+        except Exception:  # a notice must never stop the home page
+            logger.exception("An Apps page notice failed")
+    return found
 
 
 def opened() -> None:

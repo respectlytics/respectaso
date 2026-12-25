@@ -5,6 +5,7 @@
 
 {% block content %}
 <div class="w-full">
+    {% include "aso/partials/back_link.html" %}
     <div class="mb-4 flex items-start justify-between gap-4">
         <div>
             <div class="flex items-center gap-3"><h1 class="page-title">Apps</h1>{% if routine_url %}<a href="{{ routine_url }}" class="btn-quiet text-xs">Your routine</a>{% endif %}<span id="apps-setup-chip">{% if setup and setup.hidden %}<button type="button" class="btn-quiet text-xs" data-setup-do="show" data-setup-url="{% url 'aso:setup_strip' %}">Set up: {{ setup.left }} left</button>{% endif %}</span></div>
@@ -26,14 +27,15 @@
 
         <div id="apps-home" data-stamp="{{ home.stamp }}">
             {% include "aso/partials/settings_message.html" with message_id="apps-message" %}
+            {% for n in home.notices %}{% include "aso/partials/notice_waiting.html" with title=n.title line=n.line %}{% endfor %}
 
             {% if home.rows %}
             {% if home.totals %}
             <p class="card mb-3 flex flex-wrap items-baseline gap-x-6 gap-y-1 px-4 py-2.5 text-sm text-slate-300" id="apps-totals">
-                <span class="text-slate-400">All apps</span>
-                <span>Downloads <b class="text-base font-semibold text-white">{{ home.totals.downloads|floatformat:"0g" }}</b>{% include "aso/partials/apps_change.html" with change=home.totals.downloads_change %}</span>
-                <span>Proceeds <b class="text-base font-semibold text-white">{{ home.totals.proceeds_text }}</b>{% include "aso/partials/apps_change.html" with change=home.totals.proceeds_change %}</span>
-                <a href="{{ home.totals.url }}" class="link ml-auto text-xs">All numbers</a>
+                <span class="text-slate-400">{{ home.totals.label|default:"All apps" }}</span>
+                <span>Downloads <b class="text-base font-semibold text-white">{{ home.totals.downloads|floatformat:"0g" }}</b>{% include "aso/partials/apps_change.html" with change=home.totals.downloads_change %}{% if home.totals.downloads_note %} <span class="text-2xs text-slate-400" data-split>{{ home.totals.downloads_note }}</span>{% endif %}</span>
+                <span>Proceeds <b class="text-base font-semibold text-white">{{ home.totals.proceeds_text }}</b>{% include "aso/partials/apps_change.html" with change=home.totals.proceeds_change %}{% if home.totals.proceeds_note %} <span class="text-2xs text-slate-400" data-split>{{ home.totals.proceeds_note }}</span>{% endif %}</span>
+                <a href="{{ home.totals.url }}" class="link ml-auto text-xs">{{ home.totals.link|default:"All numbers" }}</a>
             </p>
             {% endif %}
             <ul id="apps-list" class="space-y-3" data-film-mark="rows">
@@ -45,6 +47,7 @@
 
             {# The sample sits under the person's own apps; with no app the first meeting's picture says it already. #}
             {% if pro_sample and home.rows %}{% include "aso/partials/apps_pro_sample.html" %}{% endif %}
+            {% if home.link_dialog %}{% include home.link_dialog %}{% endif %}
             <p id="apps-stale" class="mt-3 hidden text-xs text-slate-400" role="status">This page stopped updating. <a href="{% url 'aso:apps' %}" class="link">Reload</a></p>
         </div>
     </div>

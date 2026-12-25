@@ -1,5 +1,6 @@
 """The Mac app's native side: closing to the menu bar, the menu bar menu,
-opening at login, catching up after sleep, and notifications.
+opening at login, catching up after sleep, notifications, and the native
+toolbar (desktop/native_chrome.py).
 
 desktop/main.py imports this module inside main(), once Django is set up,
 and only in the Mac app: it needs AppKit, which the Docker image and the
@@ -127,7 +128,7 @@ class RespectASOAppDelegate(cocoa.BrowserView.AppDelegate):
         # A Dock click, a Finder or Spotlight open, or `open -a` while running.
         app = _app()
         if app is not None:
-            _guarded(app.show_window)
+            _guarded(app.open_window)
         return Foundation.NO
 
 
@@ -135,7 +136,7 @@ class RespectASOMenuTarget(AppKit.NSObject):
     """Receives the menu bar menu's actions and the wake notification."""
 
     def openWindow_(self, sender):
-        _guarded(_app().show_window)
+        _guarded(_app().open_window)
 
     def refreshNow_(self, sender):
         _guarded(_app().refresh_now)
@@ -215,6 +216,7 @@ class MacApp:
         self._status_line = None
         self._refresh_item = None
         self._notification_delegate = None
+        self.chrome = None
 
     # ---- launch ------------------------------------------------------------
 
@@ -225,6 +227,7 @@ class MacApp:
             self._notification_delegate = _new_notification_delegate()
             self._center().setDelegate_(self._notification_delegate)
         self._install_status_item()
+        _guarded(self._install_chrome)
         AppKit.NSWorkspace.sharedWorkspace().notificationCenter().addObserver_selector_name_object_(
             self._target, "didWake:", AppKit.NSWorkspaceDidWakeNotification, None
         )
@@ -236,6 +239,19 @@ class MacApp:
         if os.environ.get(NOTIFICATION_SELFTEST_ENV) == "1":
             threading.Thread(target=_guarded, args=(self._notification_selftest,),
                              daemon=True, name="notification-selftest").start()
+
+    def _install_chrome(self):
+        """The native toolbar and the menu bar commands
+        (desktop/native_chrome.py). Until it is in, pages keep their web top bar."""
+        from desktop.native_chrome import NativeChrome
+
+        chrome = NativeChrome(self.window)
+        chrome.install()
+        self.chrome = chrome
+
+    def has_native_chrome(self) -> bool:
+        """The bridge's answer: the toolbar is on screen (desktop_bridge.has_native_chrome)."""
+        return bool(self.chrome is not None and self.chrome.installed)
 
     # ---- the window --------------------------------------------------------
 
@@ -263,6 +279,17 @@ class MacApp:
     def hide_window(self):
         self.window.native.orderOut_(None)
         AppKit.NSApp.setActivationPolicy_(AppKit.NSApplicationActivationPolicyAccessory)
+
+    def open_window(self):
+        """A Dock click, a Finder or Spotlight open, or the menu's Open. When a
+        newer RespectASO was installed over this running one, start that one,
+        which takes this one's place (aso/desktop_bridge.py, A newer version
+        installed over the running one); otherwise show the window."""
+        from django.conf import settings
+
+        if desktop_bridge.newer_installed(settings.VERSION) and desktop_bridge.open_installed():
+            return
+        self.show_window()
 
     def show_window(self, path=""):
         """Bring the window forward; with a path of this app (a click on a

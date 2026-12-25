@@ -1,0 +1,9 @@
+{% comment %}
+The App Store and Google Play choice above a page (Keywords, Rival Tracker, Store): ``choices``
+is a list of {key, label, url, and selected or not}, ``selected`` the key on screen when the list has no flag, ``switch_id`` the nav's id. One
+look for the Pro build's switch and the free edition's previews.
+{% endcomment %}<nav class="flex items-center gap-1 rounded-lg border border-white/10 bg-slate-900/60 p-1" aria-label="Store" data-keep-back{% if switch_id %} id="{{ switch_id }}"{% endif %}>
+    {% for s in choices %}
+    <a href="{{ s.url }}" class="rounded-md px-3 py-1 text-sm {% if s.selected or s.key == selected %}bg-white/10 text-white{% else %}text-slate-300 hover:text-white{% endif %}" data-store-choice="{{ s.key }}"{% if s.selected or s.key == selected %} aria-current="true"{% endif %}>{{ s.label }}</a>
+    {% endfor %}
+</nav>

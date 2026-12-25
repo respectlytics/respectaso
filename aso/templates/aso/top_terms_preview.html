@@ -13,12 +13,13 @@ preview below shows the actual page with the search terms blurred.
 
 {% block content %}
 <div class="w-full">
+    {% include "aso/partials/back_link.html" %}
     {% include "aso/partials/section_tabs.html" with section="discover" %}
 
     <div class="mb-4">
         <h1 class="page-title mb-1">Top Search Terms</h1>
         <p class="page-lead">
-            Apple's top 500 search terms per category, every week. Track a term or research it in one click.
+            The App Store's top 500 search terms per category, weekly. Track or research any term in one click.
         </p>
     </div>
 

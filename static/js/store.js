@@ -9,8 +9,11 @@
  *   data-feedback     a selector: that field's value goes in body.feedback
  *   data-page-form    Search pages' new page form: body.name and body.searches
  *                     (the picked suggestion's searches, or the typed ones)
+ *   data-notes        every [data-note] text box's value goes in body.notes, by its
+ *                     language (the Google Play store page's What's new)
  *   data-order        a selector: the data-shot-index of its [data-shot] children,
  *                     in the order they stand, go in body.order
+ *   data-stay         reload where the page stands (a saved choice), not at its top
  *   data-confirm      a confirm dialog first, with this title, and:
  *     data-confirm-lines  its few short lines, split by "|": what it does,
  *                         how long, what happens if RespectASO stops
@@ -52,6 +55,50 @@
         box.classList.remove('hidden');
     }
 
+    // A call App Store Connect or Google Play refused or failed (aso_pro/store/failure.py): the one
+    // failure notice (aso_pro/store/_failure.html) in place of ``where``, with the setting that
+    // fixes it, Try again when ``retry`` is given, and Copy details for the text to send us.
+    function storeFailure(where, title, data, retry) {
+        var template = document.getElementById('store-failure');
+        if (!template || !where) { return false; }
+        var notice = template.content.firstElementChild.cloneNode(true);
+        notice.querySelector('[data-failure-title]').textContent = title;
+        notice.querySelector('[data-failure-message]').textContent = data.error || 'Something went wrong.';
+        var fix = notice.querySelector('[data-failure-fix]');
+        if (data.fix_url) {
+            fix.setAttribute('href', data.fix_url);
+            fix.textContent = data.fix_label || 'Open Settings';
+            fix.classList.remove('hidden');
+        }
+        var again = notice.querySelector('[data-failure-retry]');
+        if (retry) {
+            again.classList.remove('hidden');
+            again.addEventListener('click', retry);
+        }
+        var copy = notice.querySelector('[data-failure-copy]');
+        if (!data.report) { copy.remove(); }
+        copy.addEventListener('click', function () {
+            var shown = function () {
+                var area = notice.querySelector('[data-failure-text]');
+                area.value = data.report;
+                area.classList.remove('hidden');
+                area.focus();
+                area.select();
+                copy.textContent = 'Press Command-C to copy';
+            };
+            if (typeof window.copyTextToClipboard !== 'function') { shown(); return; }
+            window.copyTextToClipboard(data.report).then(function () { copy.textContent = 'Copied'; }, shown);
+        });
+        if (where.hasAttribute('data-store-error')) {
+            // A line kept for the page's own short messages stays, hidden, below the notice.
+            where.classList.add('hidden');
+            where.insertAdjacentElement('beforebegin', notice);
+        } else {
+            where.replaceWith(notice);
+        }
+        return true;
+    }
+
     // A reload keeps the scroll position (the browser's own scroll restoration).
     function reloadInPlace() {
         window.location.reload();
@@ -72,7 +119,7 @@
         confirmBox = document.createElement('dialog');
         confirmBox.id = 'store-confirm';
         confirmBox.setAttribute('aria-labelledby', 'store-confirm-title');
-        confirmBox.className = 'w-full max-w-md rounded-xl border border-white/10 bg-[#1e293b] p-0 text-slate-200 backdrop:bg-black/60';
+        confirmBox.className = 'w-full max-w-md rounded-xl border border-card-edge bg-card p-0 text-slate-200 backdrop:bg-black/60';
         confirmBox.innerHTML = '<div class="p-5">' +
             '<h2 class="card-title" id="store-confirm-title"></h2>' +
             '<ul class="mt-3 space-y-2 text-sm text-slate-300" data-confirm-lines></ul>' +
@@ -139,6 +186,10 @@
             body.feedback = (document.querySelector(button.dataset.feedback) || {}).value || '';
         }
         if (button.hasAttribute('data-page-form')) { Object.assign(body, pageForm()); }
+        if (button.hasAttribute('data-notes')) {
+            body.notes = {};
+            document.querySelectorAll('[data-note]').forEach(function (box) { body.notes[box.dataset.note] = box.value; });
+        }
         if (button.dataset.order) {
             var row = document.querySelector(button.dataset.order);
             body.order = row ? Array.prototype.map.call(row.querySelectorAll('[data-shot]'), function (el) {
@@ -156,8 +207,28 @@
             button.disabled = false;
             updateNeedsText();
             if (!answer.ok && answer.data.reload) { reloadInPlace(); return; }
+            if (!answer.ok && answer.data.report) {
+                // The notice goes where the person acted: their scope's error line, else right
+                // under the button's row (inside an open dialog when the button is in one).
+                var scope = button.closest('[data-store-scope]');
+                var slot = scope ? scope.querySelector('[data-store-error]') : null;
+                var row = button.parentElement;
+                var old = (scope || row.parentElement).querySelector('[data-store-failure]');
+                if (old) { old.remove(); }
+                if (!slot) {
+                    slot = document.createElement('div');
+                    slot.className = 'mt-3';
+                    row.insertAdjacentElement('afterend', slot);
+                }
+                if (storeFailure(slot, 'Could not finish this', answer.data, null)) {
+                    var shownNotice = (scope || row.parentElement).querySelector('[data-store-failure]');
+                    if (shownNotice) { shownNotice.scrollIntoView({block: 'nearest'}); }
+                    return;
+                }
+            }
             if (!answer.ok) { showError(button, answer.data.error || 'Something went wrong. Try again.'); return; }
             if (answer.data.url) { window.location.href = answer.data.url; return; }
+            if (button.hasAttribute('data-stay')) { reloadInPlace(); return; }
             reloadAtTop();
         }).catch(function () {
             button.disabled = false;
@@ -227,10 +298,17 @@
         if (count && nameField) { count.textContent = nameField.value.length + '/30'; }
         var reason = !form.searches.length ? 'searches' : (!form.name.trim() ? 'name' : 'ready');
         var problem = checkedProblem(form.searches);
+        // What is left shows in its card above the button (aso/partials/left_to_do.html); the
+        // line beside the button says only what comes next, or why typed searches cannot work.
+        if (window.LeftToDo) {
+            LeftToDo.mark('store-page-todo', 'searches', form.searches.length > 0);
+            LeftToDo.mark('store-page-todo', 'name', !!form.name.trim());
+        }
         button.disabled = reason !== 'ready' || problem !== '';
         hint.classList.toggle('text-amber-300', problem !== '');
         hint.classList.toggle('text-slate-400', problem === '');
-        hint.textContent = problem || hint.dataset['hint' + reason.charAt(0).toUpperCase() + reason.slice(1)] || '';
+        hint.classList.toggle('hidden', problem === '' && reason !== 'ready');
+        hint.textContent = problem || (reason === 'ready' ? hint.dataset.hintReady : '');
     }
 
     // Typed searches are checked against the keyword field as they are typed (the server
@@ -307,16 +385,24 @@
 
     updateDraft();
 
-    // A Store tab's first-meeting explanation: How it works opens it, Hide folds it.
+    // A tab's explainer (aso/partials/store_intro.html): How it works beside the title opens it and
+    // hides while it is open; its own Hide folds it back to the link.
     document.addEventListener('click', function (event) {
         var toggle = event.target.closest('[data-intro-toggle]');
         if (!toggle) { return; }
-        var body = document.getElementById(toggle.getAttribute('aria-controls'));
-        if (!body) { return; }
-        var opening = body.classList.contains('hidden');
-        body.classList.toggle('hidden', !opening);
-        toggle.setAttribute('aria-expanded', opening ? 'true' : 'false');
-        toggle.textContent = opening ? 'Hide' : 'How it works';
+        var id = toggle.getAttribute('aria-controls');
+        var card = document.getElementById(id);
+        if (!card) { return; }
+        var opening = card.classList.contains('hidden');
+        card.classList.toggle('hidden', !opening);
+        // Hide is kept, so the explainer stays folded on the next visit (aso.store_preview.intro_open).
+        if (toggle.dataset.introHide && window.Notice) { window.Notice.dismiss([toggle.dataset.introHide]); }
+        document.querySelectorAll('[data-intro-toggle][aria-controls="' + id + '"]').forEach(function (el) {
+            el.setAttribute('aria-expanded', opening ? 'true' : 'false');
+            if (el.hasAttribute('data-intro-link')) { el.classList.toggle('hidden', opening); }
+        });
+        var next = opening ? card.querySelector('[data-intro-toggle]') : document.getElementById(id + '-link');
+        if (next) { next.focus(); }
     });
 
     // A search page's screenshots: move one a place left or right.
@@ -355,17 +441,75 @@
         }
     });
 
-    // A checkbox list's "Apply" stays off while nothing is checked.
-    document.addEventListener('change', function (event) {
-        var box = event.target.closest('[data-keys-for]');
-        if (!box) { return; }
-        var button = document.getElementById(box.dataset.keysFor);
-        if (!button) { return; }
-        var none = checkedValues(button.dataset.keys || button.dataset.locales).length === 0;
+    // A checkbox list's "Apply" stays off while nothing is checked, and its line, its dialog and
+    // its steps to live say what the ticked fields do: promotional text alone goes live at once,
+    // anything else goes into the version the person submits (screens.going_live_variants).
+    function syncApply(button) {
+        var keys = checkedValues(button.dataset.keys || button.dataset.locales);
+        var none = keys.length === 0;
         button.disabled = none;
+        var promo = keys.filter(function (key) { return /:promotional_text$/.test(key); }).length;
+        var kind = promo === keys.length ? 'Promo' : (promo ? 'Mixed' : 'Rest');
+        if (!none && button.dataset['lines' + kind]) { button.dataset.confirmLines = button.dataset['lines' + kind]; }
         // Off, the button says why beside it.
         var hint = button.dataset.noneHint ? document.querySelector(button.dataset.noneHint) : null;
-        if (hint) { hint.textContent = none ? hint.dataset.hintNone : hint.dataset.hintSome; }
+        if (hint) { hint.textContent = none ? hint.dataset.hintNone : (hint.dataset['hint' + kind] || hint.dataset.hintSome); }
+        document.querySelectorAll('[data-review-path="' + button.id + '"]').forEach(function (path) {
+            path.hidden = none || kind === 'Promo';
+        });
+    }
+    document.addEventListener('change', function (event) {
+        var box = event.target.closest('[data-keys-for]');
+        var button = box ? document.getElementById(box.dataset.keysFor) : null;
+        if (button) { syncApply(button); }
+    });
+    document.querySelectorAll('[data-lines-promo]').forEach(syncApply);
+
+    // The language picker of both stores (aso_pro/store/_language_picker.html): search, Select all
+    // and Clear on the rows in view, the count, and "Not saved yet" from the first change.
+    function lpSync(picker, changed) {
+        var n = picker.querySelectorAll('input[type=checkbox]:checked').length;
+        var count = picker.querySelector('[data-lp-count]');
+        if (count) { count.textContent = n ? n + (n === 1 ? ' language picked' : ' languages picked') : 'No language picked'; }
+        if (changed) {
+            var unsaved = picker.querySelector('[data-lp-unsaved]');
+            if (unsaved) { unsaved.classList.remove('hidden'); }
+        }
+    }
+    document.querySelectorAll('[data-lp]').forEach(function (picker) { lpSync(picker, false); });
+    document.addEventListener('change', function (event) {
+        var picker = event.target.closest('[data-lp]');
+        if (picker && event.target.type === 'checkbox') { lpSync(picker, true); }
+    });
+    document.addEventListener('input', function (event) {
+        if (!event.target.matches('[data-lp-search]')) { return; }
+        var picker = event.target.closest('[data-lp]');
+        var words = event.target.value.trim().toLowerCase();
+        var shown = 0;
+        picker.querySelectorAll('[data-lp-section]').forEach(function (section) {
+            var inSection = 0;
+            section.querySelectorAll('[data-lp-row]').forEach(function (row) {
+                var match = !words || row.dataset.name.indexOf(words) !== -1;
+                row.hidden = !match;
+                if (match) { inSection += 1; }
+            });
+            section.hidden = inSection === 0;
+            shown += inSection;
+        });
+        // While searching, the matches stand as one list under their section's title.
+        picker.querySelectorAll('[data-lp-group-title]').forEach(function (title) { title.hidden = !!words; });
+        var nothing = picker.querySelector('[data-lp-nothing]');
+        if (nothing) { nothing.classList.toggle('hidden', shown > 0); }
+    });
+    document.addEventListener('click', function (event) {
+        var all = event.target.closest('[data-lp-all]');
+        var none = event.target.closest('[data-lp-none]');
+        if (!all && !none) { return; }
+        var section = (all || none).closest('[data-lp-section]');
+        section.querySelectorAll('[data-lp-row]').forEach(function (row) {
+            if (!row.hidden) { row.querySelector('input[type=checkbox]').checked = !!all; }
+        });
+        lpSync(section.closest('[data-lp]'), true);
     });
 
     // Dialogs opened from a tile: data-dialog-open="<id>", closed by data-dialog-close or Escape.
@@ -400,6 +544,14 @@
     // A part that has never been read from Apple (data-store-autoread) is read
     // once the page shows, so opening the tab never waits for Apple.
     document.querySelectorAll('[data-store-autoread]').forEach(function (box) {
+        // A long first read says how far it is (data-progress-line answers {"line"}).
+        var line = box.querySelector('[data-reading-line]');
+        var ticking = box.dataset.progressLine && line ? setInterval(function () {
+            fetch(box.dataset.progressLine, {credentials: 'same-origin'})
+                .then(function (r) { return r.ok ? r.json() : null; })
+                .then(function (data) { if (data && data.line && line.isConnected) { line.textContent = data.line; } })
+                .catch(function () { /* the last line stays */ });
+        }, 1500) : null;
         fetch(box.dataset.url, {
             method: 'POST',
             headers: {'X-CSRFToken': csrf, 'Content-Type': 'application/json'},
@@ -407,17 +559,34 @@
         }).then(function (response) {
             return response.json().then(function (data) { return {ok: response.ok, data: data}; });
         }).then(function (answer) {
+            if (ticking) { clearInterval(ticking); }
             if (answer.ok) { reloadInPlace(); return; }
+            if (answer.data.report) {
+                var where = box.closest('.card-running, .job-row-running') || box;
+                // Two reads the same refusal stopped (the page and the app check) show one notice.
+                var shown = Array.prototype.some.call(document.querySelectorAll('[data-failure-message]'), function (m) {
+                    return m.textContent === answer.data.error;
+                });
+                if (shown) { where.remove(); return; }
+                if (storeFailure(where, box.dataset.failedTitle || 'Could not read your store page', answer.data,
+                        reloadInPlace)) { return; }
+            }
             readFailed(box, answer.data.error || 'Apple did not answer. Try again in a minute.');
-        }).catch(function () { readFailed(box, 'RespectASO did not answer. Try again.'); });
+        }).catch(function () {
+            if (ticking) { clearInterval(ticking); }
+            readFailed(box, 'RespectASO did not answer. Try again.');
+        });
     });
 
     // A read that failed stops spinning, says so in its title, and offers to try again.
     function readFailed(box, message) {
         var spinner = box.querySelector('.animate-spin');
         if (spinner) { spinner.remove(); }
+        // Nothing is working any more: back to the plain ground.
+        var ground = box.closest('.card-running, .job-row-running');
+        if (ground) { ground.classList.remove('card-running', 'job-row-running'); }
         var title = box.querySelector('.card-title');
-        if (title) { title.textContent = 'Could not read your store page'; }
+        if (title) { title.textContent = box.dataset.failedTitle || 'Could not read your store page'; }
         var lead = box.querySelector('.card-lead');
         if (lead) { lead.remove(); }
         var error = box.querySelector('[data-store-error]');
@@ -467,7 +636,7 @@
             if (label && !picker.querySelector('.store-spinner')) {
                 label.insertAdjacentHTML('beforebegin', '<span class="store-spinner animate-spin h-3.5 w-3.5 border-2 border-purple-400 border-t-transparent rounded-full shrink-0" aria-hidden="true"></span>');
             }
-            window.location.href = values[0];
+            window.location.href = window.BackLink ? window.BackLink.keep(values[0]) : values[0];
         });
         // Back to this page from the browser's cache: undo the fade.
         window.addEventListener('pageshow', function (event) {
@@ -480,6 +649,29 @@
             if (busy) { busy.removeAttribute('aria-busy'); }
         });
     }
+
+    // Every text box a person writes in shows its whole text and counts it against its limit
+    // (data-grow, a [data-count-for] beside it); one place for every Store screen.
+    function grow(box) {
+        box.style.height = 'auto';
+        box.style.height = box.scrollHeight + 2 + 'px';
+        var count = document.querySelector('[data-count-for="' + box.id + '"]');
+        if (count) {
+            var limit = parseInt(box.dataset.countLimit, 10) || 0;
+            count.textContent = box.value.length + '/' + limit;
+            count.classList.toggle('text-amber-200', limit && box.value.length > limit);
+            count.classList.toggle('text-slate-400', !(limit && box.value.length > limit));
+        }
+    }
+    document.querySelectorAll('textarea[data-grow]').forEach(grow);
+    document.addEventListener('input', function (event) {
+        if (event.target.matches && event.target.matches('textarea[data-grow]')) { grow(event.target); }
+    });
+    window.addEventListener('resize', function () { document.querySelectorAll('textarea[data-grow]').forEach(grow); });
+    // A box inside a part that was closed is fitted again when it opens.
+    document.addEventListener('toggle', function (event) {
+        if (event.target.open) { event.target.querySelectorAll('textarea[data-grow]').forEach(grow); }
+    }, true);
 
     var watched = document.querySelectorAll('[data-poll-url]');
     if (!watched.length) { return; }
@@ -496,7 +688,8 @@
                     });
                     if (changed) { reloadInPlace(); return; }
                     var message = el.querySelector('[data-poll-message]');
-                    if (message && data.progress_message) { message.textContent = data.progress_message; }
+                    // A draft waiting for the night keeps saying when it starts.
+                    if (message && data.progress_message && !data.tonight) { message.textContent = data.progress_message; }
                     var bar = el.querySelector('[data-poll-bar]');
                     if (bar) { bar.style.width = (data.progress_percent || 0) + '%'; }
                 })
@@ -505,5 +698,4 @@
     }
     setInterval(poll, 3000);
     document.addEventListener('visibilitychange', function () { if (!document.hidden) { poll(); } });
-
 })();

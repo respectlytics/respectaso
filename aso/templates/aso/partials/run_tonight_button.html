@@ -6,7 +6,7 @@ must come first in the markup, and order-first draws this one on its left.
 The hidden field tells the start view which button was pressed.{% endcomment %}
 <input type="hidden" name="when" value="now">
 <button type="submit" class="btn-quiet order-first shrink-0 whitespace-nowrap" data-when="tonight"
-        title="Starts at 02:00 your time"{% if disabled %} disabled{% endif %}>Run tonight</button>
+        title="{% if ai %}Starts at 02:00 your time, with your AI{% else %}Starts at 02:00 your time{% endif %}"{% if disabled %} disabled{% endif %}>Run tonight</button>
 <script>
 (function () {
     if (window.__runTonightWired) return;

@@ -188,7 +188,7 @@ class ProTabsSayWhatTheyDoTest(TestCase):
         # A card title (14px), well below the page title (20px): nothing on a
         # page is as big as its title (the owner, 2026-10-02).
         self.assertIn("card-title", benefit.group(1).split())
-        self.assertEqual(benefit.group(2), "Know what a new title will bring before you ship it")
+        self.assertEqual(benefit.group(2), "Know what a new App Store title will bring before you ship it")
 
 
 @override_settings(IS_NATIVE_APP=True, DEBUG_SKIP_LICENSE=False)

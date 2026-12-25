@@ -1,4 +1,5 @@
 import json
+import logging
 import re
 
 from django import template
@@ -9,6 +10,8 @@ from django.utils.safestring import mark_safe
 from aso import countries, icons as product_icons
 from aso.services import compound_form
 from aso.words import fold, fold_with_origin, origin_span, stands_alone, word_spans
+
+logger = logging.getLogger(__name__)
 
 register = template.Library()
 
@@ -140,6 +143,26 @@ def column_info(column, subject="new_app"):
         column_tip(column, subject),
         format_html(' data-column="{}" onclick="event.stopPropagation()"', column),
     )
+
+
+@register.simple_tag
+def period(kind):
+    """The period a store figure covers, on its own line under the figure's label (aso/periods.py).
+    A word with a tip takes focus, so the tip reads the same from the keyboard."""
+    from aso.periods import PERIODS
+
+    word, tip = PERIODS[kind]
+    if tip:
+        return format_html('<span class="period" tabindex="0" data-tip="{}">{}</span>', tip, word)
+    return format_html('<span class="period">{}</span>', word)
+
+
+@register.simple_tag
+def period_word(kind):
+    """The period alone, for a figure said in a line ("1,234 ratings, all time")."""
+    from aso.periods import PERIODS
+
+    return PERIODS[kind][0]
 
 
 def _info_icon(tip, extra=""):
@@ -708,8 +731,44 @@ def add_app_dialog(context):
     from aso.forms import AppForm
 
     try:
-        account = add_app.account_section()
+        accounts = add_app.account_sections()
     except Exception:           # an error page draws this dialog too
         logging.getLogger(__name__).exception("The Add an app dialog could not read the account's apps")
-        account = None
-    return {"account": account, "form": AppForm(prefix="add-app"), "csrf_token": context.get("csrf_token", "")}
+        accounts = []
+    try:
+        play_hint = add_app.play_hint()
+    except Exception:           # never breaks the page either
+        logging.getLogger(__name__).exception("The Add an app dialog could not read its Google Play line")
+        play_hint = None
+    return {"accounts": accounts, "play_hint": play_hint, "form": AppForm(prefix="add-app"),
+            "csrf_token": context.get("csrf_token", "")}
+
+
+@register.simple_tag(takes_context=True)
+def native_chrome_data(context):
+    """The page's toolbar, menu bar and Dock data for the Mac app
+    (aso/desktop_bridge.py, chrome), as a JSON script; never breaks a page."""
+    from django.utils.html import json_script
+
+    from aso import desktop_bridge
+
+    try:
+        data = desktop_bridge.chrome(context)
+    except Exception:
+        logger.exception("The toolbar data could not be built")
+        data = {}
+    return json_script(data, "native-chrome-data")
+
+
+@register.simple_tag
+def free_store_choices(page: str) -> list[dict]:
+    """The free edition's App Store and Google Play switch on Keywords ("keywords") and
+    Rival Tracker ("rivals"): Google Play leads to its preview (aso/play_preview.py)."""
+    from django.urls import reverse
+
+    from aso.play_preview import store_choices
+
+    if page == "rivals":
+        base = reverse("aso:pro_promo_rival_tracker")
+        return store_choices("app_store", base, f"{base}?store=google_play")
+    return store_choices("app_store", reverse("aso:dashboard"), reverse("aso:pro_promo_play_searches"))

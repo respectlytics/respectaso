@@ -605,7 +605,7 @@ class DashboardTest(JobTestBase):
         # The lead says the keywords update every day; the table says when it
         # last did, and nothing about how (KEYWORDS_PAGE_PLAN.md M1.1).
         resp = self.client.get(reverse("aso:dashboard"))
-        self.assertContains(resp, "Every keyword you search is tracked here and updated every day.")
+        self.assertContains(resp, "Every App Store keyword you search is tracked here and updated every day.")
         self.assertNotContains(resp, "Rankings refresh once a day")
 
     def test_the_nav_guard_no_longer_fires_for_keyword_searches(self):

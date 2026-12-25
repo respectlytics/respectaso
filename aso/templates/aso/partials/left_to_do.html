@@ -1,0 +1,23 @@
+{% comment %}What is left before the screen's main action (aso/left_to_do.py, static/js/left-to-do.js):
+one thin card right above the main button, gone once nothing is left. Context: todo (left_to_do.checklist), and extra_class for its spacing.
+The only place this card is drawn; guarded by aso/tests/test_left_to_do.py.{% endcomment %}
+<div class="left-to-do{% if extra_class %} {{ extra_class }}{% endif %}{% if not todo.left %} hidden{% endif %}" id="{{ todo.id }}" data-left-to-do data-action="{{ todo.action }}" data-noun="{{ todo.noun }}"{% if todo.gate %} data-gate="{{ todo.gate }}"{% endif %} role="status" aria-live="polite">
+    <p class="left-to-do-title" data-left-title>{{ todo.title }}</p>
+    <ul class="left-to-do-list">
+        {% for i in todo.items %}
+        <li class="left-to-do-row{% if i.done %} is-done{% endif %}" data-left-item="{{ i.key }}"{% if i.field %} data-left-field="{{ i.field }}"{% endif %}>
+            <span class="left-to-do-mark" aria-hidden="true"><svg viewBox="0 0 20 20" fill="currentColor"><path d="M16.7 5.3a1 1 0 0 1 0 1.4l-8 8a1 1 0 0 1-1.4 0l-4-4a1 1 0 1 1 1.4-1.4L8 12.6l7.3-7.3a1 1 0 0 1 1.4 0Z"/></svg></span>
+            <span class="left-to-do-text">
+                <span class="left-to-do-label" data-left-open-text>{{ i.label }}</span><span class="left-to-do-label" data-left-done-text>{{ i.done_label }}</span><span class="sr-only" data-left-state>{% if i.done %}, done{% else %}, still to do{% endif %}</span>
+                {% if i.hint %}<span class="left-to-do-hint">{{ i.hint }}</span>{% endif %}
+            </span>
+            {% if i.button %}
+            {% if i.href %}<a href="{{ i.href }}" class="{% if i.first %}btn-primary{% else %}btn-secondary{% endif %} left-to-do-act" data-left-act>{{ i.button }}</a>
+            {% else %}<button type="button" class="{% if i.first %}btn-primary{% else %}btn-secondary{% endif %} left-to-do-act" data-left-act{% if i.dialog %} data-left-dialog="{{ i.dialog }}"{% endif %}{% if i.click %} data-left-click="{{ i.click }}"{% endif %}{% if i.focus %} data-left-focus="{{ i.focus }}"{% endif %}>{{ i.button }}</button>{% endif %}
+            {% if i.change %}{% if i.href %}<a href="{{ i.href }}" class="link left-to-do-change" data-left-change>{{ i.change }}</a>
+            {% else %}<button type="button" class="link left-to-do-change" data-left-change{% if i.dialog %} data-left-dialog="{{ i.dialog }}"{% endif %}{% if i.click %} data-left-click="{{ i.click }}"{% endif %}{% if i.focus %} data-left-focus="{{ i.focus }}"{% endif %}>{{ i.change }}</button>{% endif %}{% endif %}
+            {% endif %}
+        </li>
+        {% endfor %}
+    </ul>
+</div>
